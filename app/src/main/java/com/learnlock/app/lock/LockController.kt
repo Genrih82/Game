@@ -1,5 +1,6 @@
 package com.learnlock.app.lock
 
+import com.learnlock.app.data.InstallationWelcomeStore
 import android.content.Context
 import android.content.Intent
 import android.app.AlarmManager
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object LockController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lockVisible = AtomicBoolean(false)
+    private val sessionBlocksLaunch = AtomicBoolean(true)
     private val lockInFront = AtomicBoolean(false)
     private val launchNotificationShown = AtomicBoolean(false)
     private val parentHold = AtomicBoolean(false)
@@ -47,8 +49,12 @@ object LockController {
         "com.samsung.android.messaging"
     )
 
+    private fun welcomeCompleted(context: Context) =
+        InstallationWelcomeStore(context.applicationContext.noBackupFilesDir).isCompleted()
+
     /** Запускает foreground-сервис, слушающий пробуждение экрана. */
     fun startMonitoring(context: Context) {
+        if (!welcomeCompleted(context)) return
         val app = context.applicationContext
         val intent = Intent(app, LockMonitorService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -63,6 +69,10 @@ object LockController {
     }
 
     fun scheduleNextLaunch(context: Context) {
+        if (!welcomeCompleted(context)) {
+            cancelScheduledLaunch(context)
+            return
+        }
         val appContext = context.applicationContext
         val app = appContext as? LearnLockApp ?: return
         scope.launch {
@@ -94,6 +104,7 @@ object LockController {
      * Показывает задачу только если [LearnLockRepository.shouldPresentLock] = true.
      */
     fun onScreenAwake(context: Context) {
+        if (!welcomeCompleted(context)) return
         val appContext = context.applicationContext
         val app = appContext as? LearnLockApp ?: return
         // SCREEN_ON приходит ещё до ввода PIN. В этот момент задачу не запускаем.
@@ -142,6 +153,7 @@ object LockController {
      * @param unlimited true — запуск с ярлыка, без лимита заданий и без разблокировки по счётчику
      */
     fun presentLock(context: Context, forcePreview: Boolean = false, unlimited: Boolean = false) {
+        if (!welcomeCompleted(context)) return
         val practice = forcePreview || unlimited
         if (!practice && inAllowedApp.get()) return
         if (!practice && parentHold.get()) return
@@ -161,6 +173,7 @@ object LockController {
     }
 
     fun showLaunchNotification(context: Context) {
+        if (!welcomeCompleted(context)) return
         // Уведомление остаётся обычным: full-screen запуск мог бы нарушить блокировку телефона.
         if (!launchNotificationShown.compareAndSet(false, true)) return
         val notification = NotificationCompat.Builder(context, LearnLockApp.LAUNCH_CHANNEL_ID)
@@ -185,13 +198,25 @@ object LockController {
     }
 
     fun onLockActivityStarted() {
-        lockVisible.set(true)
+        lockVisible.set(sessionBlocksLaunch.get())
         lockInFront.set(true)
         parentHold.set(false)
     }
 
     fun onLockActivityStopped() {
         lockInFront.set(false)
+    }
+
+    /** После серии гардероб может остаться открыт, но не блокирует запуск следующей серии. */
+    fun onSessionCompleted() {
+        sessionBlocksLaunch.set(false)
+        lockVisible.set(false)
+    }
+
+    fun onSessionActive(blocking: Boolean = true) {
+        // Свободная тренировка и гардероб не мешают началу задания по расписанию.
+        sessionBlocksLaunch.set(blocking)
+        lockVisible.set(blocking)
     }
 
     fun onLockActivityClosed() {

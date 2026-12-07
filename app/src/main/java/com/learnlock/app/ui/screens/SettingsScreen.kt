@@ -1,5 +1,8 @@
 package com.learnlock.app.ui.screens
 
+import com.learnlock.app.text.ChildTextFilter
+
+import com.learnlock.app.ui.sound.rememberPetVibration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +55,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
+import com.learnlock.app.data.WardrobeState
 import com.learnlock.app.data.ChildProfileEntity
+import com.learnlock.app.ui.components.availableWallpaperId
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.learnlock.app.ui.components.LlBackground
 import com.learnlock.app.ui.components.LlGhostButton
 import com.learnlock.app.ui.components.LlPanel
@@ -71,6 +78,11 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun SettingsScreen(
     profile: ChildProfileEntity,
+    wardrobe: WardrobeState,
+    wardrobeReady: Boolean,
+    wallpaperBusy: Boolean,
+    wallpaperError: String?,
+    onPurchaseWallpaper: (String, () -> Unit) -> Unit,
     onSave: (ChildProfileEntity, Long?) -> Unit,
     onChangePin: () -> Unit = {},
     onResetPin: () -> Unit = {},
@@ -78,8 +90,15 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     var draft by remember(profile) {
-        mutableStateOf(profile.copy(displayName = profile.displayName.takeUnless { it == "Ребёнок" } ?: ""))
+        mutableStateOf(profile.copy(
+            displayName = profile.displayName.takeUnless { it == "Ребёнок" } ?: "",
+            wallpaperId = availableWallpaperId(profile.wallpaperId)
+        ))
     }
+    var wallpaperPickerOpen by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val previewVibration = rememberPetVibration()
     // Предварительный срок создаётся при открытии настроек и обновляется действиями пользователя.
     var plannedLaunchAtMillis by remember {
         mutableLongStateOf(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(profile.launchIntervalMinutes.coerceAtLeast(5).toLong()))
@@ -107,8 +126,32 @@ fun SettingsScreen(
 
     val backgroundChoices = listOf("Светлая" to Color(0xFFEAF2F6), "Тёмная" to Color(0xFF121A24))
 
+    // Черновик и прокрутка остаются у SettingsScreen при открытии отдельного окна.
+    if (wallpaperPickerOpen) {
+        WallpapersScreen(
+            backgroundColor = draft.backgroundColor,
+            selectedId = draft.wallpaperId,
+            wardrobe = wardrobe,
+            ready = wardrobeReady,
+            busy = wallpaperBusy,
+            error = wallpaperError,
+            onBuy = { id ->
+                onPurchaseWallpaper(id) {
+                    draft = draft.copy(wallpaperId = id)
+                    wallpaperPickerOpen = false
+                }
+            },
+            onSelect = {
+                draft = draft.copy(wallpaperId = it)
+                wallpaperPickerOpen = false
+            },
+            onBack = { wallpaperPickerOpen = false }
+        )
+        return
+    }
+
     key(draft.backgroundColor) {
-        LlBackground(backgroundColor = draft.backgroundColor) {
+        LlBackground(backgroundColor = draft.backgroundColor, wallpaperId = draft.wallpaperId) {
     val backgroundChipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = LlColors.MintDeep,
         selectedLabelColor = LlColors.TextOnAccent,
@@ -139,7 +182,7 @@ fun SettingsScreen(
                     value = draft.displayName,
                     onValueChange = { value ->
                         // В имени разрешены только буквы и пробелы.
-                        val lettersAndSpaces = value.filter { it.isLetter() || it == ' ' }
+                        val lettersAndSpaces = ChildTextFilter.clean(value.filter { it.isLetter() || it == ' ' })
                         val capitalized = lettersAndSpaces.replaceFirstChar { first ->
                             if (first.isLowerCase()) first.titlecase() else first.toString()
                         }
@@ -203,6 +246,14 @@ fun SettingsScreen(
                     }
                 }
 
+                LlPrimaryButton(
+                    text = "Выбрать фон",
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                        wallpaperPickerOpen = true
+                    }
+                )
             }
 
             LlPanel {
@@ -254,9 +305,13 @@ fun SettingsScreen(
             }
 
             LlPanel {
-                Text("Звуки", style = MaterialTheme.typography.titleLarge)
-                CategoryToggle("Звуки ответов", draft.soundsEnabled) {
+                Text("Звуки и вибрация", style = MaterialTheme.typography.titleLarge)
+                CategoryToggle("Звуки и голос", draft.soundsEnabled) {
                     draft = draft.copy(soundsEnabled = it)
+                }
+                CategoryToggle("Вибрация", draft.vibrationEnabled) {
+                    draft = draft.copy(vibrationEnabled = it)
+                    if (it) previewVibration()
                 }
 
             }
@@ -429,8 +484,9 @@ private fun CategoryToggle(label: String, checked: Boolean, onChange: (Boolean) 
             label,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 3,
+            softWrap = true,
+            overflow = TextOverflow.Clip
         )
         Switch(
             checked = checked,

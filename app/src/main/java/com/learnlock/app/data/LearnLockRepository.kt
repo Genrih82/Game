@@ -1,5 +1,7 @@
 package com.learnlock.app.data
 
+import com.learnlock.app.text.ChildTextFilter
+
 import com.learnlock.taskengine.AttemptRecord
 import com.learnlock.taskengine.LearnerStats
 import com.learnlock.taskengine.SkillTag
@@ -80,7 +82,7 @@ class LearnLockRepository(
 
     /** Сохраняет профиль. Пустой набор категорий чинится включением математики. */
     suspend fun saveProfile(profile: ChildProfileEntity): ChildProfileEntity {
-        val stored = profile.withAtLeastOneCategory()
+        val stored = profile.copy(displayName = ChildTextFilter.clean(profile.displayName).trim()).withAtLeastOneCategory()
         profileDao.upsert(stored)
         return stored
     }

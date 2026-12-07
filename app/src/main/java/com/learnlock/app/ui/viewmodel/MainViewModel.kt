@@ -1,5 +1,12 @@
 package com.learnlock.app.ui.viewmodel
 
+import com.learnlock.app.data.InstallationWelcomeStore
+import com.learnlock.app.data.WardrobeStore
+import com.learnlock.app.data.WardrobeState
+import com.learnlock.app.data.wallpaperOffers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +35,11 @@ data class MainUiState(
     val attemptTotals: AttemptTotals = AttemptTotals(),
     val bootstrapped: Boolean = false,
     /** true после чтения строки профиля из Room, до этого сохранять профиль нельзя. */
-    val profileLoaded: Boolean = false
+    val profileLoaded: Boolean = false,
+    val wardrobe: WardrobeState = WardrobeState(),
+    val wardrobeReady: Boolean = false,
+    val wallpaperBusy: Boolean = false,
+    val wallpaperError: String? = null
 )
 
 /**
@@ -42,23 +53,32 @@ class MainViewModel(
     var uiState by mutableStateOf(MainUiState())
         private set
 
+    private val wardrobeStore = WardrobeStore(application)
     private var tasksOpened = false
+    private var welcomeSaving = false
+    private val welcomeStore = InstallationWelcomeStore(application.noBackupFilesDir)
 
     /** Инициализация дефолтов и подписка на потоки профиля/сессии/статистики. */
     fun bootstrap() {
         viewModelScope.launch {
             repository.ensureDefaults()
             val profile = repository.getProfileOrDefault()
+            // Один раз сохраняем право на уже выбранный фон при переходе с бесплатного тестового каталога.
+            wardrobeStore.initializeWallpaperPurchases(profile.wallpaperId)
+            val welcomeCompleted = withContext(Dispatchers.IO) { welcomeStore.isCompleted() }
             uiState = uiState.copy(
-                welcomeCompleted = getApplication<Application>()
-                    .getSharedPreferences("onboarding", android.content.Context.MODE_PRIVATE)
-                    .getBoolean("welcome_completed", false),
+                welcomeCompleted = welcomeCompleted,
                 profile = profile,
                 profileLoaded = true,
                 hasParentPin = repository.hasParentPin(),
                 bootstrapped = true
             )
             LockController.scheduleNextLaunch(getApplication())
+            launch {
+                wardrobeStore.state.collectLatest { wardrobe ->
+                    uiState = uiState.copy(wardrobe = wardrobe, wardrobeReady = true)
+                }
+            }
             launch {
                 repository.observeProfile().collectLatest { loaded ->
                     if (loaded != null) uiState = uiState.copy(profile = loaded, profileLoaded = true)
@@ -82,12 +102,23 @@ class MainViewModel(
         }
     }
 
-    /** Приветствие показывается один раз независимо от имени ребёнка и наличия PIN. */
-    fun completeWelcome() {
-        getApplication<Application>()
-            .getSharedPreferences("onboarding", android.content.Context.MODE_PRIVATE)
-            .edit().putBoolean("welcome_completed", true).apply()
-        uiState = uiState.copy(welcomeCompleted = true)
+    /** PIN сохраняется до перехода в настройки; маркер не восстанавливается из backup. */
+    fun completeWelcome(pin: String, onCompleted: (Boolean) -> Unit) {
+        if (welcomeSaving) return
+        welcomeSaving = true
+        viewModelScope.launch {
+            try {
+                // Повторное приветствие после обновления/восстановления не сбрасывает старый PIN.
+                val existingPin = repository.hasParentPin()
+                if (!existingPin && pin.isNotBlank()) repository.setParentPin(pin)
+                LockController.holdForParent()
+                withContext(Dispatchers.IO) { welcomeStore.markCompleted() }
+                uiState = uiState.copy(welcomeCompleted = true, hasParentPin = repository.hasParentPin())
+                onCompleted(existingPin)
+            } finally {
+                welcomeSaving = false
+            }
+        }
     }
 
     fun setPin(pin: String) {
@@ -117,6 +148,25 @@ class MainViewModel(
         }
     }
 
+    /** Покупка фона за общий баланс; повторное нажатие не создаёт вторую транзакцию. */
+    fun purchaseWallpaper(id: String, onPurchased: () -> Unit) {
+        if (uiState.wallpaperBusy || !uiState.wardrobeReady || wallpaperOffers.none { it.id == id }) return
+        uiState = uiState.copy(wallpaperBusy = true, wallpaperError = null)
+        viewModelScope.launch {
+            try {
+                // Списание выполняет DataStore, а UI лишь сообщает выбранный идентификатор товара.
+                val acquired = wardrobeStore.acquireWallpaper(id)
+                uiState = uiState.copy(wardrobe = wardrobeStore.state.first())
+                if (acquired) onPurchased()
+                else uiState = uiState.copy(wallpaperError = "Недостаточно звёзд для покупки фона.")
+            } catch (_: java.io.IOException) {
+                uiState = uiState.copy(wallpaperError = "Не удалось сохранить покупку. Попробуйте ещё раз.")
+            } finally {
+                uiState = uiState.copy(wallpaperBusy = false)
+            }
+        }
+    }
+
     /**
      * Сохраняет профиль и синхронизирует мониторинг с [ChildProfileEntity.lockEnabled].
      * При сохранении настроек записывает рассчитанный и показанный пользователю срок.
@@ -126,7 +176,10 @@ class MainViewModel(
         if (!uiState.profileLoaded) return
         val before = uiState.profile
         viewModelScope.launch {
-            val stored = repository.saveProfile(profile)
+            // Право на фон проверяется по сохранённым покупкам, а не по состоянию кнопки.
+            val wallet = wardrobeStore.state.first()
+            val allowedId = profile.wallpaperId.takeIf { it in wallet.ownedWallpapers } ?: "plain"
+            val stored = repository.saveProfile(profile.copy(wallpaperId = allowedId))
             if (!stored.lockEnabled) {
                 LockController.cancelScheduledLaunch(getApplication())
                 LockController.stopMonitoring(getApplication())
@@ -154,7 +207,7 @@ class MainViewModel(
     }
 
     fun openTasksIfReady() {
-        if (tasksOpened) return
+        if (tasksOpened || !uiState.bootstrapped || !uiState.welcomeCompleted) return
         tasksOpened = true
         viewModelScope.launch {
             val scheduled = repository.shouldPresentLock()
@@ -164,6 +217,7 @@ class MainViewModel(
 
     /** Открывает свободный экран заданий без лимита. */
     fun previewLock() {
+        if (!uiState.welcomeCompleted) return
         LockController.presentLock(getApplication(), unlimited = true)
     }
 

@@ -1,0 +1,321 @@
+package com.learnlock.app.ui.components
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.learnlock.app.data.slimePets
+import com.learnlock.app.data.slimePetColors
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.learnlock.app.ui.theme.LocalDarkTheme
+
+private enum class SlimePose { Sitting, Running, Jumping, Resting }
+
+/** Меняет позы только пока экран виден; одна поза не повторяется два раза подряд. */
+@Composable
+fun PlayfulSlimeKitten(modifier: Modifier = Modifier, accessories: Set<String> = emptySet(), petId: String = "cat", colorId: String = "original") {
+    var pose by remember { mutableStateOf(SlimePose.Sitting) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(5500)
+                pose = SlimePose.entries.filter { it != pose }.random()
+            }
+        }
+    }
+    SlimeKittenDrawing(modifier, pose, accessories, petId, colorId)
+}
+
+/** Векторный слайм-котёнок: чёткий на любом экране, с палитрой текущей темы. */
+@Composable
+fun SlimeKitten(modifier: Modifier = Modifier, accessories: Set<String> = emptySet(), petId: String = "cat", colorId: String = "original") {
+    SlimeKittenDrawing(modifier, SlimePose.Sitting, accessories, petId, colorId)
+}
+
+@Composable
+private fun SlimeKittenDrawing(modifier: Modifier, pose: SlimePose, accessories: Set<String>, petId: String, colorId: String) {
+    val dark = LocalDarkTheme.current
+    val motion = rememberInfiniteTransition(label = "slimeKitten")
+    val breath by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "gentleBreathing"
+    )
+    val phase by motion.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "playfulMotion"
+    )
+    val running by animateFloatAsState(if (pose == SlimePose.Running) 1f else 0f, tween(450), label = "runPose")
+    val jumping by animateFloatAsState(if (pose == SlimePose.Jumping) 1f else 0f, tween(450), label = "jumpPose")
+    val resting by animateFloatAsState(if (pose == SlimePose.Resting) 1f else 0f, tween(450), label = "restPose")
+    val eyesOpen by motion.animateFloat(
+        initialValue = 1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(keyframes {
+            durationMillis = 4600
+            1f at 0
+            1f at 2200
+            0.08f at 2300
+            1f at 2420
+            1f at 4600
+        }),
+        label = "blink"
+    )
+    val naturalPalette = when (petId) {
+        "dog" -> Color(0xFFF9D49B) to Color(0xFFD99B62)
+        "mouse" -> Color(0xFFD6D1EE) to Color(0xFFA49BC8)
+        "capybara" -> Color(0xFFE3C39F) to Color(0xFFAD805C)
+        "rabbit" -> Color(0xFFFFE0EA) to Color(0xFFF2B6CF)
+        "fox" -> Color(0xFFFFD49B) to Color(0xFFEF935A)
+        "panda" -> Color(0xFFF1F7F2) to Color(0xFFB9D8CC)
+        else -> Color(0xFFB4F4D3) to Color(0xFF36BDA5)
+    }
+    val customColor = slimePetColors.find { it.id == colorId && it.id != "original" }
+    val palette = customColor?.let { Color(it.top) to Color(it.bottom) } ?: naturalPalette
+    val top = if (dark) lerp(palette.first, Color.White, 0.15f) else palette.first
+    val bottom = if (dark) lerp(palette.second, Color(0xFF55DAD3), 0.18f) else palette.second
+    val outline = if (dark) lerp(top, Color.White, 0.2f) else lerp(bottom, Color(0xFF173D45), 0.25f)
+    val petName = slimePets.find { it.id == petId }?.name ?: "Кошечка"
+    val ink = Color(0xFF173D45)
+    val sparkle = if (dark) Color(0xFFB1FAF3) else Color(0xFF289C8B)
+
+    Canvas(modifier.semantics {
+        contentDescription = "$petName из слайма улыбается и моргает"
+    }) {
+        // Координаты рисунка не зависят от плотности экрана.
+        val unit = minOf(size.width / 220f, size.height / 170f)
+        withTransform({
+            translate((size.width - 220f * unit) / 2, (size.height - 170f * unit) / 2)
+            scale(unit, unit, pivot = Offset.Zero)
+        }) {
+            if (dark) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF2DD4BF).copy(alpha = 0.17f), Color.Transparent),
+                        center = Offset(110f, 96f), radius = 82f
+                    ), radius = 82f, center = Offset(110f, 96f)
+                )
+            }
+            val wave = sin(phase * 2f * PI.toFloat())
+            val stride = sin(phase * 4f * PI.toFloat())
+            val x = wave * 22f * running
+            val lift = abs(wave) * 20f * jumping + abs(stride) * 4f * running
+            drawOval(
+                ink.copy(alpha = if (dark) 0.28f else 0.10f),
+                topLeft = Offset(55f + x + lift / 3, 143f), size = Size(110f - lift * 2 / 3, 11f)
+            )
+
+            fun star(x: Float, y: Float, radius: Float) {
+                val path = Path().apply {
+                    moveTo(x, y - radius)
+                    quadraticTo(x + radius * 0.2f, y - radius * 0.2f, x + radius, y)
+                    quadraticTo(x + radius * 0.2f, y + radius * 0.2f, x, y + radius)
+                    quadraticTo(x - radius * 0.2f, y + radius * 0.2f, x - radius, y)
+                    quadraticTo(x - radius * 0.2f, y - radius * 0.2f, x, y - radius)
+                    close()
+                }
+                drawPath(path, sparkle.copy(alpha = 0.65f + 0.25f * breath))
+            }
+            star(27f, 72f - 4f * breath, 7f)
+            star(192f, 49f + 3f * breath, 9f)
+            drawCircle(sparkle.copy(alpha = 0.5f), 2.8f, Offset(189f, 119f - 4f * breath))
+
+            withTransform({
+                translate(x, -lift)
+                rotate(stride * 5f * running, pivot = Offset(110f, 130f))
+                scale(
+                    1f + 0.018f * breath + 0.12f * resting,
+                    1f - 0.025f * breath - 0.18f * resting,
+                    pivot = Offset(110f, 145f)
+                )
+            }) {
+                // Разные силуэты и ушки позволяют узнать животное даже без подписи.
+                val earFill = if (petId == "panda") Color(0xFF354052) else bottom
+                when (petId) {
+                    "dog" -> {
+                        drawOval(earFill, Offset(37f, 52f), Size(35f, 70f))
+                        drawOval(earFill, Offset(149f, 52f), Size(35f, 70f))
+                    }
+                    "mouse", "panda", "capybara" -> {
+                        val radius = when (petId) { "mouse" -> 24f; "panda" -> 20f; else -> 12f }
+                        for (xEar in listOf(66f, 154f)) {
+                            drawCircle(earFill, radius, Offset(xEar, 57f))
+                            if (petId != "panda") drawCircle(Color(0xFFF4B7B9), radius * 0.58f, Offset(xEar, 57f))
+                        }
+                    }
+                    "rabbit" -> {
+                        for (xEar in listOf(65f, 135f)) {
+                            drawOval(top, Offset(xEar, 6f), Size(23f, 72f))
+                            drawOval(Color(0xFFEEA3BE), Offset(xEar + 7f, 17f), Size(9f, 48f))
+                        }
+                    }
+                }
+                val body = Path().apply {
+                    moveTo(47f, 131f)
+                    cubicTo(26f, 114f, 37f, 87f, 52f, 68f)
+                    if (petId == "cat" || petId == "fox") {
+                        cubicTo(47f, 48f, 48f, 25f, 58f, 28f)
+                        cubicTo(69f, 31f, 78f, 44f, 86f, 50f)
+                        cubicTo(102f, 44f, 119f, 44f, 134f, 50f)
+                        cubicTo(144f, 39f, 155f, 26f, 163f, 29f)
+                        cubicTo(172f, 32f, 168f, 54f, 165f, 69f)
+                    } else {
+                        cubicTo(65f, 45f, 88f, 50f, 110f, 50f)
+                        cubicTo(140f, 50f, 153f, 48f, 165f, 69f)
+                    }
+                    cubicTo(180f, 89f, 190f, 116f, 170f, 132f)
+                    cubicTo(158f, 144f, 144f, 139f, 133f, 144f)
+                    cubicTo(121f, 151f, 109f, 143f, 99f, 146f)
+                    cubicTo(81f, 151f, 70f, 140f, 61f, 141f)
+                    cubicTo(54f, 141f, 50f, 137f, 47f, 131f)
+                    close()
+                }
+                drawPath(body, Brush.verticalGradient(listOf(top, bottom), startY = 30f, endY = 150f))
+                drawPath(body, outline.copy(alpha = 0.85f), style = Stroke(2f))
+                drawSlimeClothing(accessories, body)
+                // Полупрозрачные ушки и блики создают ощущение мягкого желе.
+                if (petId == "cat" || petId == "fox") {
+                drawLine(Color(0xFFF7B8CD).copy(alpha = 0.8f), Offset(59f, 43f), Offset(64f, 59f), 5f, StrokeCap.Round)
+                drawLine(Color(0xFFF7B8CD).copy(alpha = 0.8f), Offset(159f, 43f), Offset(154f, 59f), 5f, StrokeCap.Round)
+                }
+                drawOval(Color.White.copy(alpha = 0.5f), Offset(68f, 62f), Size(37f, 12f))
+                drawCircle(Color.White.copy(alpha = 0.55f), 3f, Offset(61f, 82f))
+                drawOval(Color(0xFFF8AFC1).copy(alpha = 0.8f), Offset(56f, 107f), Size(19f, 10f))
+                drawOval(Color(0xFFF8AFC1).copy(alpha = 0.8f), Offset(145f, 107f), Size(19f, 10f))
+
+                if (petId in setOf("dog", "fox", "capybara")) {
+                    drawOval(if (petId == "capybara") Color(0xFFBC9471) else Color(0xFFFFE9CC), Offset(79f, 104f), Size(62f, 25f))
+                    drawOval(ink, Offset(105f, 108f), Size(10f, 6f))
+                }
+                if (petId == "mouse" || petId == "rabbit") {
+                    drawCircle(Color(0xFFE994B1), 4f, Offset(110f, 110f))
+                }
+                if (petId == "mouse") {
+                    for (yWhisker in listOf(105f, 111f)) {
+                        drawLine(ink.copy(alpha = 0.65f), Offset(52f, yWhisker - 3f), Offset(71f, yWhisker), 1.3f)
+                        drawLine(ink.copy(alpha = 0.65f), Offset(149f, yWhisker), Offset(168f, yWhisker - 3f), 1.3f)
+                    }
+                }
+                if (petId == "panda") {
+                    for (xEye in listOf(87f, 133f)) {
+                        drawOval(Color(0xFF354052), Offset(xEye - 16f, 80f), Size(32f, 36f))
+                        drawOval(Color.White, Offset(xEye - 10f, 85f), Size(20f, 26f))
+                    }
+                }
+                for (x in listOf(87f, 133f)) {
+                    val opening = eyesOpen * (1f - resting * 0.92f)
+                    val h = 22f * opening
+                    drawOval(ink, Offset(x - 8f, 98f - h / 2), Size(16f, h))
+                    if (opening > 0.5f) {
+                        drawCircle(Color.White, 3f * opening, Offset(x - 2f, 94f))
+                    }
+                }
+                val smile = Path().apply {
+                    moveTo(100f, 116f)
+                    quadraticTo(105f, 124f, 110f, 116f)
+                    quadraticTo(115f, 124f, 120f, 116f)
+                }
+                drawPath(smile, ink, style = Stroke(2.6f, cap = StrokeCap.Round))
+                drawSlimeExtraAccessories(accessories, ink)
+                // Аксессуары рисуются в координатах котёнка и двигаются вместе с ним.
+                val gold = Color(0xFFFFD166)
+                val pink = Color(0xFFF472B6)
+                if ("party_hat" in accessories) {
+                    val hat = Path().apply {
+                        moveTo(84f, 57f); lineTo(110f, 9f); lineTo(137f, 57f); close()
+                    }
+                    drawPath(hat, Color(0xFFAA80ED))
+                    drawPath(hat, ink, style = Stroke(1.5f))
+                    drawLine(gold, Offset(85f, 57f), Offset(136f, 57f), 6f, StrokeCap.Round)
+                    drawCircle(gold, 5f, Offset(110f, 9f))
+                    drawCircle(Color.White, 2.6f, Offset(105f, 36f))
+                    drawCircle(pink, 3f, Offset(117f, 47f))
+                }
+                if ("crown" in accessories) {
+                    val crown = Path().apply {
+                        moveTo(80f, 58f); lineTo(77f, 32f); lineTo(95f, 42f)
+                        lineTo(110f, 20f); lineTo(125f, 42f); lineTo(143f, 32f)
+                        lineTo(140f, 58f); close()
+                    }
+                    drawPath(crown, gold)
+                    drawPath(crown, Color(0xFFC18120), style = Stroke(1.5f))
+                    drawCircle(pink, 4f, Offset(110f, 48f))
+                }
+                if ("round_glasses" in accessories || "star_glasses" in accessories) {
+                    val rim = if ("star_glasses" in accessories) gold else Color(0xFF5361C8)
+                    for (xEye in listOf(87f, 133f)) {
+                        if ("star_glasses" in accessories) {
+                            drawPath(accessoryStar(xEye, 98f, 17f), rim, style = Stroke(3f))
+                        } else {
+                            drawCircle(rim, 14f, Offset(xEye, 98f), style = Stroke(3f))
+                        }
+                    }
+                    drawLine(rim, Offset(101f, 97f), Offset(119f, 97f), 3f, StrokeCap.Round)
+                    drawLine(rim, Offset(65f, 94f), Offset(73f, 96f), 3f, StrokeCap.Round)
+                    drawLine(rim, Offset(147f, 96f), Offset(155f, 94f), 3f, StrokeCap.Round)
+                }
+                if ("bow" in accessories) {
+                    val bow = Path().apply {
+                        moveTo(110f, 134f); cubicTo(86f, 118f, 87f, 148f, 110f, 136f)
+                        cubicTo(133f, 148f, 134f, 118f, 110f, 134f); close()
+                    }
+                    drawPath(bow, pink)
+                    drawCircle(Color(0xFFE04491), 4f, Offset(110f, 135f))
+                }
+                if ("star_pendant" in accessories) {
+                    val chain = Path().apply {
+                        moveTo(88f, 127f); quadraticTo(110f, 145f, 132f, 127f)
+                    }
+                    drawPath(chain, gold, style = Stroke(2f))
+                    drawPath(accessoryStar(110f, 140f, 7f), gold)
+                }
+
+            }
+        }
+    }
+}
+
+private fun accessoryStar(cx: Float, cy: Float, radius: Float) = Path().apply {
+    repeat(10) { index ->
+        val angle = -PI / 2 + index * PI / 5
+        val r = if (index % 2 == 0) radius else radius * 0.48f
+        val x = cx + cos(angle).toFloat() * r
+        val y = cy + sin(angle).toFloat() * r
+        if (index == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}

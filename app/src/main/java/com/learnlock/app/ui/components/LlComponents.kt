@@ -79,6 +79,7 @@ fun LlBackground(
     modifier: Modifier = Modifier,
     energetic: Boolean = false,
     backgroundColor: Int = 0,
+    wallpaperId: String = LocalWallpaperId.current,
     content: @Composable () -> Unit
 ) {
     // Значение 5 зарезервировано для тёмной темы; старые цвета остаются светлой темой.
@@ -86,6 +87,11 @@ fun LlBackground(
         Box(
             modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         ) {
+            WallpaperLayer(
+                wallpaperId = wallpaperId,
+                darkTheme = backgroundColor == 5,
+                modifier = Modifier.matchParentSize()
+            )
             // MaterialTheme сам не заменяет цвет текста, унаследованный от внешнего Surface.
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                 content()
@@ -132,10 +138,12 @@ fun LlPrimaryButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .scale(pressScale)
             .then(if (elevated) Modifier.shadow(7.dp, ButtonShape) else Modifier),
         shape = ButtonShape,
+        // Рамка отделяет неактивную «Проверить» от карточки и в тёмной теме.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = ButtonDefaults.buttonElevation(
             defaultElevation = if (elevated) 7.dp else 0.dp,
             pressedElevation = if (elevated) 2.dp else 0.dp,
@@ -152,7 +160,8 @@ fun LlPrimaryButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Text(text, style = textStyle, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(text, style = textStyle.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
+            maxLines = 3, softWrap = true, textAlign = TextAlign.Center)
     }
 }
 
@@ -168,35 +177,37 @@ fun LlGhostButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressScale = buttonScale(interaction, enabled)
-    val fill = if (enabled) LlColors.SurfaceElevated else LlColors.Mist
-    val label = if (enabled) contentColor else LlColors.TextSecondary
+    // Во время проверки подсказка отключается: обе её краски должны оставаться в текущей теме.
+    val fill = if (enabled) LlColors.SurfaceElevated else MaterialTheme.colorScheme.surfaceVariant
+    val label = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         interactionSource = interaction,
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .scale(pressScale),
         shape = ButtonShape,
         color = fill,
         contentColor = label,
         tonalElevation = 0.dp,
         shadowElevation = if (elevated && enabled) 7.dp else 0.dp,
-        border = BorderStroke(1.dp, LlColors.MistDeep)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
                 color = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 3,
+                softWrap = true,
+                overflow = TextOverflow.Clip,
                 textAlign = TextAlign.Center
             )
         }

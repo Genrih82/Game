@@ -1,4 +1,4 @@
-﻿# AGENTS.md — LearnLock
+# AGENTS.md — LearnLock
 
 Always-on для Devin / совместимых агентов. Детали архитектуры — в `.cursor/rules/` и `docs/`.
 
@@ -68,3 +68,29 @@ Android-приложение: учебная задача → разблокир
 ## Compatibility baseline
 
 `applicationId` `com.learnlock.app`, маршруты Navigation, `LockActivity.EXTRA_FORCE_PREVIEW`, версия Room + `MIGRATION_*`, ключи DataStore сессии, `TaskEngine.nextTask`.
+
+
+# Навыки для анимаций Android
+
+Проект использует Kotlin и Jetpack Compose. Навыки сохранены в `.agents/skills`.
+Подключать только те, которые относятся к текущему изменению:
+
+- Создание и проверка анимации, переходов и появления элементов: читать
+  `.agents/skills/compose-animations/SKILL.md`.
+- Состояние анимации, LaunchedEffect/DisposableEffect, остановка при сворачивании:
+  читать `.agents/skills/compose-state-and-effects/SKILL.md`.
+- Рывки, лишние перерисовки и чтение State на каждом кадре: читать
+  `.agents/skills/compose-performance/SKILL.md` и соответствующий reference.
+- Запуск Gradle: читать `.agents/skills/gradle-run/SKILL.md`.
+
+Источники, лицензии и закреплённая версия перечислены в `docs/ANIMATION_SKILLS.md`.
+Установка навыков сама по себе не требует изменения анимаций или новой сборки APK.
+
+## Подгонка одежды питомцев
+
+Для одежды читать `.agents/skills/blender-clothing/SKILL.md` и `docs/CLOTHING_FIT.md`.
+Готовый навык описывает 3D/Blender; для текущих PNG используется документированная
+адаптация shape/skin/occlusion/pose к 2D, без запуска Blender и без смены движка.
+Мерки править в `design/pets/art-manifest.json`, затем запускать генератор.
+Предпросмотры одежды брать из `clothing-fit-review.html` и свежего экспорта
+`FittedClothingTest`, а не из отдельной копии формул JavaScript.

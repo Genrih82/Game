@@ -16,10 +16,14 @@ android {
         versionCode = 3
         versionName = "1.2"
         buildConfigField("String", "BUILD_DATE", "\"29.11.2026\"")
+        buildConfigField("boolean", "WARDROBE_FREE_TESTING", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "WARDROBE_FREE_TESTING", "false")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

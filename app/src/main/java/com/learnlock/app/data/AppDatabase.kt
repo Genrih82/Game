@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Локальная Room-БД LearnLock.
  * Хранит профиль ребёнка, родительский PIN и историю попыток.
  *
- * Смена схемы идёт только по миграциям 2→3→4→5→6→7→8→9→10.
+ * Смена схемы идёт только по миграциям 2→3→4→5→6→7→8→9→10→11→12.
  * Неизвестная версия не пересоздаёт базу: профиль и PIN при этом сохраняются на диске,
  * а открытие завершается ошибкой Room.
  */
@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ParentAuthEntity::class,
         TaskAttemptEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -126,12 +126,42 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** Отмечает попытки свободной практики, чтобы адаптер их не учитывал. */
+        /** Удалённая версия 10 добавляла признак свободной практики. */
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE task_attempt ADD COLUMN practice INTEGER NOT NULL DEFAULT 0")
             }
         }
+
+        /**
+         * Совмещает обе уже выпущенные схемы 10: в локальном APK была вибрация,
+         * в Git — практика. Добавляем только недостающие колонки, сохраняя строки.
+         */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!hasColumn(database, "child_profile", "vibrationEnabled")) {
+                    database.execSQL("ALTER TABLE child_profile ADD COLUMN vibrationEnabled INTEGER NOT NULL DEFAULT 1")
+                }
+                if (!hasColumn(database, "task_attempt", "practice")) {
+                    database.execSQL("ALTER TABLE task_attempt ADD COLUMN practice INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
+        /** Добавляем обои без изменения сохранённых настроек, PIN и истории. */
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE child_profile ADD COLUMN wallpaperId TEXT NOT NULL DEFAULT 'plain'")
+            }
+        }
+
+        private fun hasColumn(database: SupportSQLiteDatabase, table: String, name: String): Boolean =
+            database.query("PRAGMA table_info(`$table`)").use { cursor ->
+                val index = cursor.getColumnIndexOrThrow("name")
+                var found = false
+                while (cursor.moveToNext()) if (cursor.getString(index) == name) found = true
+                found
+            }
 
         /** Создаёт singleton-подобную БД `learnlock.db` в application context. */
         fun create(context: Context): AppDatabase =
@@ -144,6 +174,8 @@ abstract class AppDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9)
                 .addMigrations(MIGRATION_9_10)
+                .addMigrations(MIGRATION_10_11)
+                .addMigrations(MIGRATION_11_12)
                 .build()
     }
 }

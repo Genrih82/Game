@@ -1,0 +1,167 @@
+package com.learnlock.app.ui.components
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Одежда обрезается по силуэту слайма и подходит всем животным. */
+internal fun DrawScope.drawSlimeClothing(items: Set<String>, body: Path) {
+    val clothes = listOf("blue_shirt", "pink_shirt", "blue_hoodie", "pink_hoodie", "dress", "overalls", "jacket", "lab_coat")
+    val item = clothes.firstOrNull { it in items } ?: return
+    val fill = when (item) {
+        "blue_shirt" -> Color(0xFF5A8DEA)
+        "pink_shirt" -> Color(0xFFF38AB3)
+        "blue_hoodie" -> Color(0xFF426AB5)
+        "pink_hoodie" -> Color(0xFFE96FA7)
+        "dress" -> Color(0xFFAE8AE4)
+        "overalls" -> Color(0xFF5083B7)
+        "jacket" -> Color(0xFFE8A14D)
+        else -> Color(0xFFF4F7FC)
+    }
+    val stitch = Color(0xFF38526C)
+    clipPath(body) {
+        if (item == "overalls") {
+            drawRoundRect(fill, Offset(74f, 132f), Size(72f, 26f), CornerRadius(6f))
+            for (x in listOf(82f, 130f)) {
+                drawLine(fill, Offset(x, 120f), Offset(x, 140f), 9f)
+                drawCircle(Color(0xFFFFDA7B), 2f, Offset(x, 133f))
+            }
+            drawRoundRect(stitch, Offset(102f, 140f), Size(16f, 10f), CornerRadius(2f))
+        } else {
+            val shirt = Path().apply {
+                moveTo(51f, 130f); lineTo(88f, 122f)
+                quadraticTo(110f, 135f, 132f, 122f)
+                lineTo(170f, 130f); lineTo(180f, 157f); lineTo(40f, 157f); close()
+            }
+            drawPath(shirt, fill)
+            drawPath(shirt, stitch.copy(alpha = 0.5f), style = Stroke(1.3f))
+            when (item) {
+                "blue_hoodie", "pink_hoodie" -> {
+                    drawLine(Color.White, Offset(102f, 130f), Offset(101f, 140f), 1.5f, StrokeCap.Round)
+                    drawLine(Color.White, Offset(118f, 130f), Offset(119f, 140f), 1.5f, StrokeCap.Round)
+                    drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(96f, 143f), Size(28f, 10f), CornerRadius(4f))
+                }
+                "dress" -> {
+                    drawLine(Color(0xFFF7C4E5), Offset(67f, 134f), Offset(154f, 134f), 3f)
+                    drawPath(outfitStar(110f, 143f, 6f), Color(0xFFFFDA7B))
+                }
+                "jacket", "lab_coat" -> {
+                    drawLine(stitch, Offset(110f, 130f), Offset(110f, 154f), 1.6f)
+                    for (x in listOf(91f, 129f)) {
+                        drawRoundRect(stitch.copy(alpha = 0.35f), Offset(x - 6, 139f), Size(12f, 9f), CornerRadius(2f))
+                    }
+                }
+                else -> drawPath(outfitStar(110f, 139f, 6f), Color(0xFFFFE5A2))
+            }
+        }
+    }
+}
+
+/** Дополнительные шапочки, очки и украшения рисуются поверх лица и одежды. */
+internal fun DrawScope.drawSlimeExtraAccessories(items: Set<String>, ink: Color) {
+    val gold = Color(0xFFFFD166)
+    val pink = Color(0xFFF472B6)
+    val blue = Color(0xFF5484D6)
+    if ("cap" in items) {
+        drawArc(blue, 180f, 180f, true, Offset(78f, 33f), Size(64f, 56f))
+        drawRoundRect(Color(0xFF315BA1), Offset(94f, 58f), Size(65f, 9f), CornerRadius(4f))
+    }
+    if ("beanie" in items) {
+        drawArc(Color(0xFFECAD5C), 180f, 180f, true, Offset(76f, 29f), Size(68f, 68f))
+        drawRoundRect(Color(0xFFB67632), Offset(75f, 56f), Size(70f, 11f), CornerRadius(4f))
+        drawCircle(Color(0xFFFFDB96), 8f, Offset(110f, 26f))
+    }
+    if ("flower_crown" in items) {
+        drawArc(Color(0xFF4A9C78), 200f, 140f, false, Offset(72f, 46f), Size(76f, 31f), style = Stroke(4f))
+        for ((i, x) in listOf(80f, 100f, 120f, 140f).withIndex()) {
+            val y = if (i == 0 || i == 3) 59f else 53f
+            for (angle in 0..4) {
+                val a = angle * 2 * PI / 5
+                drawCircle(if (i % 2 == 0) pink else Color(0xFFFFFAE4), 4f, Offset(x + cos(a).toFloat() * 4, y + sin(a).toFloat() * 4))
+            }
+            drawCircle(gold, 2.6f, Offset(x, y))
+        }
+    }
+    if ("hair_bow" in items) {
+        val bow = Path().apply {
+            moveTo(150f, 53f); cubicTo(124f, 31f, 125f, 68f, 150f, 55f)
+            cubicTo(175f, 69f, 176f, 30f, 150f, 53f); close()
+        }
+        drawPath(bow, pink)
+        drawCircle(Color(0xFFC44180), 4f, Offset(150f, 54f))
+    }
+    if ("wizard_hat" in items) {
+        val hat = Path().apply {
+            moveTo(81f, 59f); lineTo(103f, 7f); quadraticTo(111f, 29f, 129f, 31f)
+            lineTo(139f, 59f); close()
+        }
+        drawPath(hat, Color(0xFF5963AB))
+        drawLine(Color(0xFF3D487F), Offset(71f, 61f), Offset(149f, 61f), 7f, StrokeCap.Round)
+        drawPath(outfitStar(108f, 42f, 6f), gold)
+    }
+    if ("space_helmet" in items) {
+        drawOval(Color(0xFFB8EEFF).copy(alpha = 0.12f), Offset(51f, 59f), Size(118f, 79f))
+        drawOval(Color(0xFFE4EEFF), Offset(51f, 59f), Size(118f, 79f), style = Stroke(4f))
+        drawRoundRect(blue, Offset(46f, 96f), Size(13f, 25f), CornerRadius(5f))
+        drawRoundRect(blue, Offset(161f, 96f), Size(13f, 25f), CornerRadius(5f))
+    }
+    if ("sunglasses" in items || "goggles" in items || "heart_glasses" in items) {
+        val goggles = "goggles" in items
+        val rim = if (goggles) Color(0xFFBB854A) else if ("heart_glasses" in items) pink else ink
+        drawLine(rim, Offset(61f, 96f), Offset(159f, 96f), if (goggles) 6f else 2.5f)
+        for (x in listOf(87f, 133f)) {
+            if ("heart_glasses" in items) {
+                val heart = Path().apply {
+                    moveTo(x, 112f)
+                    cubicTo(x - 30f, 93f, x - 10f, 78f, x, 91f)
+                    cubicTo(x + 10f, 78f, x + 30f, 93f, x, 112f); close()
+                }
+                drawPath(heart, Color(0xFFFCB8D7).copy(alpha = 0.25f))
+                drawPath(heart, rim, style = Stroke(3f))
+            } else {
+                drawRoundRect(if (goggles) Color(0xFFBDE7F8).copy(alpha = 0.3f) else Color(0xFF23334B), Offset(x - 16f, 86f), Size(32f, 24f), CornerRadius(7f))
+                drawRoundRect(rim, Offset(x - 16f, 86f), Size(32f, 24f), CornerRadius(7f), style = Stroke(3f))
+                drawLine(Color.White.copy(alpha = 0.7f), Offset(x - 8f, 90f), Offset(x - 1f, 94f), 2f, StrokeCap.Round)
+            }
+        }
+    }
+    if ("scarf" in items) {
+        drawRoundRect(Color(0xFFDA6758), Offset(75f, 127f), Size(70f, 12f), CornerRadius(5f))
+        drawRoundRect(Color(0xFFDA6758), Offset(128f, 132f), Size(13f, 23f), CornerRadius(3f))
+        for (x in 82..138 step 14) drawLine(gold, Offset(x.toFloat(), 128f), Offset(x.toFloat(), 137f), 3f)
+    }
+    if ("tie" in items) {
+        val tie = Path().apply {
+            moveTo(110f, 127f); lineTo(116f, 133f); lineTo(113f, 136f)
+            lineTo(118f, 148f); lineTo(110f, 154f); lineTo(102f, 148f)
+            lineTo(107f, 136f); lineTo(104f, 133f); close()
+        }
+        drawPath(tie, Color(0xFFB64E58))
+    }
+    if ("medal" in items) {
+        drawLine(blue, Offset(90f, 127f), Offset(110f, 145f), 4f)
+        drawLine(blue, Offset(130f, 127f), Offset(110f, 145f), 4f)
+        drawCircle(gold, 9f, Offset(110f, 145f))
+        drawPath(outfitStar(110f, 145f, 5f), Color(0xFFD69A35))
+    }
+}
+
+private fun outfitStar(cx: Float, cy: Float, radius: Float) = Path().apply {
+    repeat(10) { index ->
+        val angle = -PI / 2 + index * PI / 5
+        val r = if (index % 2 == 0) radius else radius * 0.48f
+        val x = cx + cos(angle).toFloat() * r
+        val y = cy + sin(angle).toFloat() * r
+        if (index == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}

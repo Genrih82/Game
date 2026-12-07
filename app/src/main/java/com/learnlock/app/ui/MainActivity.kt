@@ -1,5 +1,7 @@
 package com.learnlock.app.ui
 
+import com.learnlock.app.ui.components.LlBackground
+import com.learnlock.app.ui.components.LlLoadingIndicator
 import android.app.Activity
 import android.Manifest
 import android.content.Intent
@@ -12,6 +14,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import com.learnlock.app.ui.components.LocalWallpaperId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -123,6 +127,12 @@ private fun LearnLockNav(
 
     LaunchedEffect(vm.uiState.bootstrapped, openRoute, launchGeneration) {
         if (!vm.uiState.bootstrapped) return@LaunchedEffect
+        // Ни восстановленный профиль, ни внешний маршрут не обходят первый запуск.
+        if (!vm.uiState.welcomeCompleted) {
+            navController.navigate("onboarding") { launchSingleTop = true }
+            if (openRoute != null) onOpenRouteConsumed()
+            return@LaunchedEffect
+        }
         // Маршруты из экрана задания временно подавляют автозапуск новой задачи.
         when (openRoute) {
             MainActivity.OPEN_SETTINGS -> {
@@ -141,24 +151,32 @@ private fun LearnLockNav(
                 onOpenRouteConsumed()
             }
             else -> when {
-                !vm.uiState.welcomeCompleted -> navController.navigate("onboarding") { launchSingleTop = true }
                 vm.uiState.profile.displayName == "Ребёнок" -> navController.navigate("settings") { launchSingleTop = true }
                 else -> vm.openTasksIfReady()
             }
         }
     }
 
+    CompositionLocalProvider(LocalWallpaperId provides vm.uiState.profile.wallpaperId) {
     NavHost(navController = navController, startDestination = "launch") {
         // Технический маршрут: приложение сразу переводит пользователя
         // в онбординг, настройки или экран заданий.
-        composable("launch") { }
+        composable("launch") {
+            LlBackground(backgroundColor = vm.uiState.profile.backgroundColor) { LlLoadingIndicator() }
+        }
         composable("onboarding") {
+            BackHandler { hostActivity?.moveTaskToBack(true) }
             OnboardingScreen(
                 backgroundColor = vm.uiState.profile.backgroundColor,
+                soundsEnabled = vm.uiState.profile.soundsEnabled,
+                vibrationEnabled = vm.uiState.profile.vibrationEnabled,
+                hasParentPin = vm.uiState.hasParentPin,
                 onContinueToSettings = { pin ->
-                    if (pin.isNotBlank()) vm.setPin(pin)
-                    vm.completeWelcome()
-                    navController.navigate("settings") { popUpTo("onboarding") { inclusive = true } }
+                    vm.completeWelcome(pin) { existingPin ->
+                        navController.navigate(if (existingPin) "settings_pin" else "settings") {
+                            popUpTo("onboarding") { inclusive = true }
+                        }
+                    }
                 }
             )
         }
@@ -235,6 +253,11 @@ private fun LearnLockNav(
             BackHandler(onBack = returnToTask)
             SettingsScreen(
                 profile = vm.uiState.profile,
+                wardrobe = vm.uiState.wardrobe,
+                wardrobeReady = vm.uiState.wardrobeReady,
+                wallpaperBusy = vm.uiState.wallpaperBusy,
+                wallpaperError = vm.uiState.wallpaperError,
+                onPurchaseWallpaper = { id, onPurchased -> vm.purchaseWallpaper(id, onPurchased) },
                 onChangePin = { navController.navigate("change_pin") },
                 onOpenPermissions = { profile, plannedLaunch ->
                     vm.saveProfile(profile, plannedLaunch) {
@@ -246,7 +269,16 @@ private fun LearnLockNav(
                     navController.navigate("change_pin") { launchSingleTop = true }
                 },
                 onSave = { profile, plannedLaunch ->
-                    vm.saveProfile(profile, plannedLaunch) { vm.previewLock() }
+                    vm.saveProfile(profile, plannedLaunch) {
+                        // Родитель открыл настройки поверх задания: возвращаем ту же Activity
+                        // и её ViewModel со счётчиками, вместо нового свободного запуска.
+                        if (hostActivity?.intent?.getStringExtra(MainActivity.EXTRA_OPEN) == MainActivity.OPEN_SETTINGS) {
+                            returnToTask()
+                        } else {
+                            // После первоначальной настройки открытого задания ещё нет.
+                            vm.previewLock()
+                        }
+                    }
                 },
                 onBack = returnToTask
             )
@@ -276,5 +308,6 @@ private fun LearnLockNav(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
     }
 }

@@ -19,3 +19,7 @@ nul
 .cxx/
 *.keystore
 google-services.json
+
+__pycache__/
+*.py[cod]
+*.jks

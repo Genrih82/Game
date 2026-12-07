@@ -5,8 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import com.learnlock.app.ui.components.LocalWallpaperId
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.learnlock.app.LearnLockApp
 import com.learnlock.app.ui.MainActivity
 import com.learnlock.app.ui.screens.LockTaskScreen
+import com.learnlock.app.ui.screens.WardrobeScreen
 import com.learnlock.app.ui.theme.LearnLockTheme
 import com.learnlock.app.ui.viewmodel.LockViewModel
 import com.learnlock.app.ui.viewmodel.LockViewModelFactory
@@ -46,6 +53,13 @@ class LockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.learnlock.app.data.InstallationWelcomeStore(noBackupFilesDir).isCompleted()) {
+            startActivity(android.content.Intent(this, com.learnlock.app.ui.MainActivity::class.java))
+            finish()
+            return
+        }
+        // IME-отступ получает только содержимое задачи: питомец остаётся у края окна под клавиатурой.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.statusBars())
         // LockActivity не использует showWhenLocked/dismissKeyguard:
@@ -72,9 +86,47 @@ class LockActivity : ComponentActivity() {
                 val vm: LockViewModel = viewModel(
                     factory = LockViewModelFactory(app, app.container.repository)
                 )
+                DisposableEffect(vm) {
+                    val lifecycle = this@LockActivity.lifecycle
+                    fun updateVoice() = vm.setAnswerVoiceActive(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                    val observer = LifecycleEventObserver { _, _ -> updateVoice() }
+                    lifecycle.addObserver(observer)
+                    updateVoice()
+                    onDispose {
+                        lifecycle.removeObserver(observer)
+                        vm.setAnswerVoiceActive(false)
+                    }
+                }
                 val generation = modeGeneration
                 val unlimited = unlimitedMode
                 LaunchedEffect(generation, unlimited) { vm.load(unlimited = unlimited) }
+                LaunchedEffect(vm.uiState.unlocked) {
+                    if (vm.uiState.unlocked) {
+                        LockController.dismissLaunchNotification(this@LockActivity)
+                        LockController.onSessionCompleted()
+                    }
+                }
+                BackHandler(enabled = vm.uiState.unlocked && !vm.uiState.wardrobeOpen) {
+                    moveTaskToBack(true)
+                    finish()
+                }
+                CompositionLocalProvider(LocalWallpaperId provides vm.uiState.profile.wallpaperId) {
+                if (vm.uiState.wardrobeOpen) {
+                    WardrobeScreen(
+                        wardrobe = vm.uiState.wardrobe,
+                        soundsEnabled = vm.uiState.profile.soundsEnabled,
+                        vibrationEnabled = vm.uiState.profile.vibrationEnabled,
+                        backgroundColor = vm.uiState.profile.backgroundColor,
+                        ready = vm.uiState.wardrobeReady,
+                        busy = vm.uiState.wardrobeBusy,
+                        error = vm.uiState.wardrobeError,
+                        onSelect = { vm.selectAccessory(it) },
+                        onSelectPet = { vm.selectPet(it) },
+                        onColorChange = { petId, colorId -> vm.setPetColor(petId, colorId) },
+                        onNameChange = { petId, name -> vm.renamePet(petId, name) },
+                        onBack = { vm.closeWardrobe() }
+                    )
+                } else {
                 LockTaskScreen(
                     state = vm.uiState,
                     onAnswer = { vm.submitAnswer(it) },
@@ -89,8 +141,12 @@ class LockActivity : ComponentActivity() {
                     onToggleParentPin = { vm.toggleParentPin(it) },
                     onOpenSettings = { openAppScreen(MainActivity.OPEN_SETTINGS) },
                     onOpenHelp = { openAppScreen(MainActivity.OPEN_HELP) },
-                    onOpenStats = { openAppScreen(MainActivity.OPEN_STATS) }
+                    onOpenStats = { openAppScreen(MainActivity.OPEN_STATS) },
+                    onOpenWardrobe = { vm.openWardrobe() },
+                    onFinish = { moveTaskToBack(true); finish() }
                 )
+                }
+                }
             }
         }
     }

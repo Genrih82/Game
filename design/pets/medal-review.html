@@ -1,0 +1,22 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Загрузка медалей</title><style>
+body{margin:0;padding:16px;background:#edf2f5;color:#172333;font:16px system-ui}h1{font-size:22px;margin:0 0 12px}#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}article{background:white;border-radius:16px;text-align:center;padding:8px}article:last-child{background:#172333;color:white}canvas{width:290px;height:290px;display:block;margin:auto}p{margin:2px 0 6px}
+</style><h1>Медаль — актуальная посадка · макет</h1><div id="grid"></div><script>
+const names={cat:'Котёнок',dog:'Собачка',mouse:'Мышка',capybara:'Капибара',rabbit:'Зайчик',fox:'Лисёнок',panda:'Панда'};
+const load=src=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=src});
+(async()=>{
+ const d=await(await fetch('../../app/build/reports/clothing-fit/neck-accessories.json')).json();
+ const base='../../app/src/main/res/drawable-nodpi/';
+ const sheet=await load(base+d.sheet);
+ const wanted=new URLSearchParams(location.search).get('pets')?.split(',');
+ const cases=d.cases.filter(c=>!wanted||wanted.includes(c.pet));
+ grid.style.gridTemplateColumns='repeat('+Math.min(4,cases.length)+',1fr)';
+ for(const c of cases){
+  const a=document.createElement('article');a.innerHTML='<canvas width="580" height="580"></canvas><p>'+names[c.pet]+'</p>';grid.append(a);
+  const ctx=a.querySelector('canvas').getContext('2d'),pet=await load(base+c.file),s=c.source,r=c.destination;
+  ctx.scale(580/1100,580/1100);ctx.translate(50,50);
+  ctx.drawImage(pet,0,0,1000,1000);
+  ctx.drawImage(sheet,s[0]*sheet.width,s[1]*sheet.height,(s[2]-s[0])*sheet.width,(s[3]-s[1])*sheet.height,r[0]*1000,r[1]*1000,(r[2]-r[0])*1000,(r[3]-r[1])*1000);
+ }
+ document.title='READY '+cases.length;
+})().catch(e=>{document.title='ERROR';document.body.append(String(e))});
+</script></html>

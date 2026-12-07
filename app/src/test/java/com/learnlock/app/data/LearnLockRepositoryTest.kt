@@ -210,6 +210,21 @@ class LearnLockRepositoryTest {
         assertTrue(repository.getProfileOrDefault().mathEnabled)
     }
 
+    @Test
+    fun soundAndVibrationPreferencesSaveIndependently() = runBlocking {
+        val profile = ChildProfileEntity(displayName = "Аня", soundsEnabled = false, vibrationEnabled = true)
+        val repository = repository(FakeSession(), profile)
+        repository.saveProfile(profile.copy(vibrationEnabled = false))
+        val muted = repository.getProfileOrDefault()
+        assertFalse(muted.soundsEnabled)
+        assertFalse(muted.vibrationEnabled)
+        repository.saveProfile(muted.copy(soundsEnabled = true))
+        val soundsOnly = repository.getProfileOrDefault()
+        assertTrue(soundsOnly.soundsEnabled)
+        assertFalse(soundsOnly.vibrationEnabled)
+        assertEquals("Аня", soundsOnly.displayName)
+    }
+
     private fun repository(
         session: FakeSession,
         profile: ChildProfileEntity,
@@ -290,8 +305,6 @@ private class FakeStats : StatsDao {
     override fun observeSince(fromMillis: Long): Flow<List<TaskAttemptEntity>> =
         MutableStateFlow(attempts.filter { it.timestampMillis >= fromMillis })
     override suspend fun accuracySince(fromMillis: Long): Double? = null
-    override fun observeTotals(): Flow<AttemptTotals> =
-        MutableStateFlow(AttemptTotals())
     override suspend fun recentLearningAttempts(limit: Int): List<TaskAttemptEntity> =
-        attempts.filter { !it.usedParentUnlock }.take(limit)
+        attempts.filter { !it.usedParentUnlock && !it.practice }.take(limit)
 }

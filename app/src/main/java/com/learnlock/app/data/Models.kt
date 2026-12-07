@@ -27,6 +27,9 @@ data class ChildProfileEntity(
     val tasksToUnlock: Int = 10,
     /** Тема: 5 — тёмная; 0 и старые варианты 1–4 — светлая. */
     val backgroundColor: Int = 0,
+    /** Обои выбираются независимо от светлой/тёмной темы. */
+    @androidx.room.ColumnInfo(defaultValue = "'plain'")
+    val wallpaperId: String = "plain",
     val mathEnabled: Boolean = true,
     val readingEnabled: Boolean = true,
     val logicEnabled: Boolean = true,
@@ -41,6 +44,9 @@ data class ChildProfileEntity(
     /** Звуковые сигналы правильного и неправильного ответа. */
     @androidx.room.ColumnInfo(defaultValue = "1")
     val soundsEnabled: Boolean = true,
+    /** Лёгкий отклик при касании питомца; дополнительно учитываются системные настройки. */
+    @androidx.room.ColumnInfo(defaultValue = "1")
+    val vibrationEnabled: Boolean = true,
     /** Главный рубильник: слушать сон/пробуждение и показывать задачи. */
     val lockEnabled: Boolean = false
 )

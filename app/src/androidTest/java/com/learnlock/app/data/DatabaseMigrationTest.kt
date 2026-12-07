@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Проверка миграции Room 9→10: колонка `task_attempt.practice`.
+ * Проверка миграций Room 9→12 и обеих выпущенных схем 10→12.
  *
  * БД версии 9 создаётся вручную (экспорт схемы выключен, MigrationTestHelper
  * недоступен), затем открывается через [AppDatabase.create] — Room прогоняет
@@ -39,7 +39,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun migration9to10AddsPracticeColumnAndPreservesRows() = runBlocking {
+    fun migration9to11AddsPracticeColumnAndPreservesRows() = runBlocking {
         createVersion9Database()
 
         val db = AppDatabase.create(context)
@@ -64,7 +64,7 @@ class DatabaseMigrationTest {
             )
         )
         val adaptive = db.statsDao().recentLearningAttempts(10)
-        assertEquals(1, adaptive.size, "practice-попытка не должна входить в recentLearningAttempts")
+        assertEquals("practice-попытка не должна входить в recentLearningAttempts", 1, adaptive.size)
 
         // Колонка реально существует со значением по умолчанию.
         val cursor = db.openHelper.readableDatabase
@@ -76,6 +76,67 @@ class DatabaseMigrationTest {
             assertEquals(1, cursor.getInt(0))
         } finally {
             cursor.close()
+        }
+    }
+
+    @Test
+    fun localVersion10KeepsVibrationAndAddsPractice() = runBlocking {
+        createVersion9Database()
+        SQLiteDatabase.openDatabase(context.getDatabasePath("learnlock.db").path, null, 0).use { raw ->
+            raw.execSQL("ALTER TABLE child_profile ADD COLUMN vibrationEnabled INTEGER NOT NULL DEFAULT 1")
+            raw.execSQL("UPDATE child_profile SET vibrationEnabled = 0")
+            raw.version = 10
+        }
+        assertUnifiedVersion11(expectedVibration = false)
+    }
+
+    @Test
+    fun upstreamVersion10KeepsPracticeAndAddsVibration() = runBlocking {
+        createVersion9Database()
+        SQLiteDatabase.openDatabase(context.getDatabasePath("learnlock.db").path, null, 0).use { raw ->
+            raw.execSQL("ALTER TABLE task_attempt ADD COLUMN practice INTEGER NOT NULL DEFAULT 0")
+            raw.version = 10
+        }
+        assertUnifiedVersion11()
+    }
+
+    @Test
+    fun version11PreservesProfileAndPersistsWallpaperSeparatelyFromTheme() = runBlocking {
+        createVersion9Database()
+        SQLiteDatabase.openDatabase(context.getDatabasePath("learnlock.db").path, null, 0).use { raw ->
+            raw.execSQL("ALTER TABLE child_profile ADD COLUMN vibrationEnabled INTEGER NOT NULL DEFAULT 1")
+            raw.execSQL("ALTER TABLE task_attempt ADD COLUMN practice INTEGER NOT NULL DEFAULT 0")
+            raw.execSQL("UPDATE child_profile SET backgroundColor = 5")
+            raw.version = 11
+        }
+        val db = AppDatabase.create(context)
+        database = db
+        val profile = db.profileDao().getProfile()!!
+        assertEquals("Fixture", profile.displayName)
+        assertEquals(5, profile.backgroundColor)
+        assertEquals("plain", profile.wallpaperId)
+        assertEquals(1, db.statsDao().recentLearningAttempts(10).size)
+        db.profileDao().upsert(profile.copy(wallpaperId = "minions"))
+        db.close()
+        val reopened = AppDatabase.create(context)
+        database = reopened
+        assertEquals("minions", reopened.profileDao().getProfile()!!.wallpaperId)
+        assertEquals(5, reopened.profileDao().getProfile()!!.backgroundColor)
+    }
+
+    private suspend fun assertUnifiedVersion11(expectedVibration: Boolean = true) {
+        val db = AppDatabase.create(context)
+        database = db
+        assertEquals(1, db.statsDao().recentLearningAttempts(10).size)
+        val sql = db.openHelper.readableDatabase
+        assertEquals(12, sql.version)
+        val profile = db.profileDao().getProfile()!!
+        assertEquals("Fixture", profile.displayName)
+        assertEquals(expectedVibration, profile.vibrationEnabled)
+        sql.query("SELECT vibrationEnabled FROM child_profile").close()
+        sql.query("SELECT practice FROM task_attempt").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
         }
     }
 
@@ -126,7 +187,7 @@ class DatabaseMigrationTest {
             raw.execSQL(
                 """
                 CREATE TABLE task_attempt (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     timestampMillis INTEGER NOT NULL,
                     category TEXT NOT NULL,
                     correct INTEGER NOT NULL,
@@ -145,6 +206,15 @@ class DatabaseMigrationTest {
                 ) VALUES (1, 'MATH', 1, 0, 0, 3, 'MATH_ADD')
                 """.trimIndent()
             )
+            raw.execSQL("""
+                INSERT INTO child_profile (
+                    id, displayName, ageYears, difficultyOffset, sessionMinutes,
+                    launchIntervalMinutes, accessDurationMinutes, tasksToUnlock, backgroundColor,
+                    mathEnabled, readingEnabled, logicEnabled, englishEnabled,
+                    mathWeight, readingWeight, logicWeight, englishWeight,
+                    maxWrongBeforeEasier, hintsEnabled, soundsEnabled, lockEnabled
+                ) VALUES (1, 'Fixture', 9, 0, 30, 30, 5, 10, 0, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 0)
+            """.trimIndent())
             raw.version = 9
         } finally {
             raw.close()

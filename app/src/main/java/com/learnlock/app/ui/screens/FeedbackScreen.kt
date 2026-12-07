@@ -1,5 +1,7 @@
 package com.learnlock.app.ui.screens
 
+import com.learnlock.app.text.ChildTextFilter
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -99,7 +101,7 @@ fun FeedbackScreen(
                 }
                 OutlinedTextField(
                     value = message,
-                    onValueChange = { message = it.take(4000) },
+                    onValueChange = { message = ChildTextFilter.clean(it).take(4000) },
                     label = { Text("Сообщение или предложение") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 5,
@@ -113,7 +115,7 @@ fun FeedbackScreen(
                 )
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it.take(120) },
+                    onValueChange = { email = ChildTextFilter.clean(it).take(120) },
                     label = { Text("Email для ответа (необязательно)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,

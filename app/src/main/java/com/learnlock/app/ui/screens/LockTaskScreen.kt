@@ -1,5 +1,8 @@
 package com.learnlock.app.ui.screens
 
+import com.learnlock.app.ui.components.LlLoadingIndicator
+import com.learnlock.app.text.ChildTextFilter
+
 import android.content.res.Configuration
 
 import androidx.compose.animation.AnimatedContent
@@ -15,6 +18,9 @@ import kotlin.random.Random
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +29,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import com.learnlock.app.ui.sound.rememberPetInteraction
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -51,7 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +78,8 @@ import com.learnlock.app.ui.components.LlBrandMark
 import com.learnlock.app.ui.components.LlChoiceTile
 import com.learnlock.app.ui.components.LlGhostButton
 import com.learnlock.app.ui.components.LlPanel
+import com.learnlock.app.ui.components.StarBalance
+import com.learnlock.app.ui.components.PlayfulAnimalPet
 import com.learnlock.app.ui.components.LlPinField
 import com.learnlock.app.ui.components.LlPrimaryButton
 import com.learnlock.app.ui.theme.LlColors
@@ -81,15 +101,18 @@ fun LockTaskScreen(
     onToggleParentPin: (Boolean) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
-    onOpenStats: () -> Unit = {}
+    onOpenStats: () -> Unit = {},
+    onOpenWardrobe: () -> Unit = {},
+    onFinish: () -> Unit = {}
 ) {
-    LaunchedEffect(state.unlocked) {
-        if (state.unlocked) {
+    LaunchedEffect(state.unlocked, state.seriesCompleted) {
+        if (state.unlocked && !state.seriesCompleted) {
             delay(1100)
             onDismissIfUnlocked()
         }
     }
 
+    val onPetTap = rememberPetInteraction(state.profile.soundsEnabled, state.profile.vibrationEnabled)
     var parentPin by remember { mutableStateOf("") }
     // Новый переход выбирается только при смене вопроса, а не при вводе ответа.
     val animationStyle = remember(state.task?.id) { Random.nextInt(4) }
@@ -97,23 +120,37 @@ fun LockTaskScreen(
     // В альбомной ориентации уменьшаем отступы, чтобы задание и поле ответа не скрывались клавиатурой.
     val screenPadding = if (landscape) 10.dp else 20.dp
     val contentSpacing = if (landscape) 8.dp else 16.dp
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Общий ответ нужен и карточке, и закреплённым над IME кнопкам.
+    var answer by remember(state.task?.id) { mutableStateOf("") }
+    val textInput = state.task?.inputType == AnswerInputType.NUMBER || state.task?.inputType == AnswerInputType.TEXT
+    val keyboardActionsVisible = keyboardVisible && !state.unlocked && !state.showParentPin && textInput
+    val canCheck = !state.checkingAnswer && answer.isNotBlank() && state.cooldownSeconds == 0
+    val petNickname = state.wardrobe.petNames[state.wardrobe.selectedPet]
+    val petHeight = (if (landscape) 120.dp else 150.dp) + if (petNickname != null) 22.dp else 0.dp
+    val showPet = !state.unlocked || state.seriesCompleted
+    val wardrobeAvailable = state.wardrobeReady && (state.unlimited || state.seriesCompleted)
 
     LlBackground(backgroundColor = state.profile.backgroundColor) {
         if (state.loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "Готовим челлендж…",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+            LlLoadingIndicator()
             return@LlBackground
         }
 
+        Box(Modifier.fillMaxSize().displayCutoutPadding()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .imePadding()
+                .navigationBarsPadding()
+                // Клавиатура перекрывает питомца, а не поднимает его над ответом.
+                .padding(bottom = when {
+                    keyboardActionsVisible -> 78.dp
+                    keyboardVisible -> 0.dp
+                    showPet -> petHeight
+                    else -> 0.dp
+                })
                 .padding(screenPadding)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(contentSpacing),
@@ -197,10 +234,15 @@ fun LockTaskScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             color = LlColors.TextSecondary
                         )
+                        if (state.seriesCompleted) {
+                            StarBalance(state.wardrobe)
+                            LlPrimaryButton("Питомцы и гардероб", onClick = onOpenWardrobe, enabled = state.wardrobeReady)
+                            LlGhostButton("Готово", onClick = onFinish)
+                        }
+
                     }
                 } else {
                     if (task != null) {
-                        var answer by remember(task.id) { mutableStateOf("") }
                         // Пока старая карточка уходит, ответить на неё повторно уже нельзя.
                         val currentTask = task.id == state.task?.id
                         LlPanel {
@@ -225,15 +267,19 @@ fun LockTaskScreen(
                                 AnswerInputType.NUMBER, AnswerInputType.TEXT -> {
                                     OutlinedTextField(
                                         value = answer,
-                                        onValueChange = { answer = it },
+                                        onValueChange = { answer = ChildTextFilter.clean(it) },
                                         label = { Text("Твой ответ") },
                                         keyboardOptions = KeyboardOptions(
+                                            imeAction = ImeAction.Done,
                                             keyboardType = if (task.inputType == AnswerInputType.NUMBER) {
                                                 KeyboardType.Number
                                             } else {
                                                 KeyboardType.Text
                                             }
                                         ),
+                                        keyboardActions = KeyboardActions(onDone = {
+                                            if (currentTask && canCheck) onAnswer(answer)
+                                        }),
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = currentTask && !state.checkingAnswer && state.cooldownSeconds == 0,
                                         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
@@ -249,12 +295,14 @@ fun LockTaskScreen(
                                             cursorColor = LlColors.MintDeep
                                         )
                                     )
-                                    LlPrimaryButton(
-                                        text = "Проверить",
-                                        onClick = { onAnswer(answer) },
-                                        enabled = currentTask && !state.checkingAnswer && answer.isNotBlank() && state.cooldownSeconds == 0,
-                                        coral = true
-                                    )
+                                    if (!keyboardActionsVisible) {
+                                        LlPrimaryButton(
+                                            text = "Проверить",
+                                            onClick = { onAnswer(answer) },
+                                            enabled = currentTask && !state.checkingAnswer && answer.isNotBlank() && state.cooldownSeconds == 0,
+                                            coral = true
+                                        )
+                                    }
                                 }
 
                                 AnswerInputType.CHOICE -> {
@@ -287,7 +335,7 @@ fun LockTaskScreen(
                                 }
                             }
 
-                            if (state.profile.hintsEnabled) {
+                            if (state.profile.hintsEnabled && !keyboardActionsVisible) {
                                 val steps = task.hintSteps()
                                 val canRevealMore = state.hintLevel < steps.size ||
                                     (steps.isEmpty() && !state.hintUsed)
@@ -318,7 +366,7 @@ fun LockTaskScreen(
                 Text(
                     it,
                     style = MaterialTheme.typography.headlineSmall,
-                    color = if (it == "Верно") LlColors.MintDeep else LlColors.CoralSoft,
+                    color = if (state.answerCorrect == true) LlColors.MintDeep else LlColors.CoralSoft,
                     textAlign = TextAlign.Center
                 )
             }
@@ -369,6 +417,79 @@ fun LockTaskScreen(
                     }
                 }
             }
+        }
+        if (showPet) {
+            Column(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(petHeight)
+                    .then(if (keyboardVisible) Modifier.clearAndSetSemantics {} else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PlayfulAnimalPet(
+                    Modifier.fillMaxWidth().weight(1f)
+                        .clickable(enabled = !keyboardVisible, role = Role.Button, onClickLabel = "Погладить питомца") {
+                            onPetTap(state.wardrobe.selectedPet)
+                        },
+                    accessories = state.wardrobe.equipped.values.toSet(),
+                    petId = state.wardrobe.selectedPet,
+                    colorId = state.wardrobe.petColors[state.wardrobe.selectedPet] ?: "original",
+                    celebrating = state.answerCorrect == true,
+                    wrongAnswer = state.answerCorrect == false
+                )
+                if (petNickname != null) {
+                    Text(
+                        petNickname, style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(enabled = wardrobeAvailable && !keyboardVisible, role = Role.Button,
+                            onClickLabel = "Открыть питомцев и гардероб", onClick = onOpenWardrobe)
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StarBalance(state.wardrobe)
+                    Text(
+                        if (state.unlimited || state.seriesCompleted) "· Гардероб" else "· Гардероб после серии",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+        if (keyboardActionsVisible) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = screenPadding, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LlPrimaryButton(
+                    "Проверить", onClick = { onAnswer(answer) },
+                    enabled = canCheck, modifier = Modifier.weight(1f), coral = true
+                )
+                if (state.profile.hintsEnabled) {
+                    val steps = state.task?.hintSteps().orEmpty()
+                    val canRevealMore = state.hintLevel < steps.size || (steps.isEmpty() && !state.hintUsed)
+                    LlGhostButton(
+                        text = if (state.hintLevel > 0 && state.hintLevel < steps.size) "Ещё подсказка" else "Подсказка",
+                        onClick = onUseHint,
+                        enabled = !state.checkingAnswer && canRevealMore,
+                        modifier = Modifier.weight(1f), elevated = false
+                    )
+                }
+            }
+        }
         }
     }
 }
