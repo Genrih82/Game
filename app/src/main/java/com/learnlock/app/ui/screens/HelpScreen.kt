@@ -6,9 +6,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -24,11 +32,18 @@ fun HelpScreen(
     onBack: () -> Unit,
     onOpenFeedback: () -> Unit = {}
 ) {
+    var privacyOpen by rememberSaveable { mutableStateOf(false) }
+    if (privacyOpen) {
+        PrivacyPolicyScreen(backgroundColor, onBack = { privacyOpen = false })
+        return
+    }
+    BackHandler(onBack = onBack)
     LlBackground(backgroundColor = backgroundColor) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -39,17 +54,21 @@ fun HelpScreen(
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
-            LlPanel {
-                Text("LearnLock", style = MaterialTheme.typography.headlineSmall, color = LlColors.MintDeep)
-                Text("Версия ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
-                Text("Дата сборки: ${BuildConfig.BUILD_DATE}", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Приложение разработано для детей школьного возраста и их родителей. Оно помогает тренировать математику и русский язык, предлагая задания перед доступом к телефону.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = LlColors.TextPrimary
-                )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                LlPanel {
+                    Text("LearnLock", style = MaterialTheme.typography.headlineSmall, color = LlColors.MintDeep)
+                    Text("Версия ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
+                    Text("Дата сборки: ${BuildConfig.BUILD_DATE}", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Приложение разработано для детей школьного возраста и их родителей. Оно помогает тренировать математику и русский язык, предлагая задания перед доступом к телефону.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LlColors.TextPrimary
+                    )
+                }
+                LlGhostButton("Обратная связь", onClick = onOpenFeedback)
+                LlGhostButton("Политика конфиденциальности", onClick = { privacyOpen = true })
             }
-            LlGhostButton("Обратная связь", onClick = onOpenFeedback)
             LlGhostButton("Назад", onClick = onBack)
         }
     }

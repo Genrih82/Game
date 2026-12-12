@@ -71,7 +71,9 @@ class LockViewModel(
     private val encouragement = AnswerEncouragement()
     private val answerSounds = com.learnlock.app.ui.sound.AnswerSounds(application)
     private val answerSpeech = com.learnlock.app.ui.sound.AnswerSpeech(application)
+    private val answerVoiceSettings = com.learnlock.app.data.AnswerVoiceSettings(application)
     private var answerVoiceActive = false
+    private var lastCelebratedId: String? = null
 
     init {
         // Настройки звука/вибрации применяются после возврата, не сбрасывая текущую задачу.
@@ -79,7 +81,7 @@ class LockViewModel(
             repository.observeProfile().collectLatest { profile ->
                 if (profile != null) {
                     uiState = uiState.copy(profile = profile)
-                    if (!profile.soundsEnabled) answerSpeech.stop()
+                    if (!profile.soundsEnabled) { answerSpeech.stop(); answerSounds.stop() }
                 }
             }
         }
@@ -165,7 +167,24 @@ class LockViewModel(
 
     fun setAnswerVoiceActive(active: Boolean) {
         answerVoiceActive = active
-        if (!active) answerSpeech.stop()
+        if (!active) { answerSpeech.stop(); answerSounds.stop() }
+    }
+
+    fun celebrationShown(id: String) {
+        if (!answerVoiceActive || uiState.wardrobe.pendingCelebrations.firstOrNull() != id || lastCelebratedId == id) return
+        lastCelebratedId = id
+        answerSpeech.stop()
+        if (uiState.profile.soundsEnabled) answerSounds.playAchievement()
+    }
+
+    fun collectCelebration(id: String) {
+        viewModelScope.launch {
+            try {
+                wardrobeStore.acknowledgeCelebration(id)
+            } catch (_: java.io.IOException) {
+                // Очередь остаётся на месте: эмблема снова станет доступна для повторного нажатия.
+            }
+        }
     }
 
     override fun onCleared() {
@@ -181,6 +200,7 @@ class LockViewModel(
     fun load(unlimited: Boolean = false) {
         viewModelScope.launch {
             val profile = repository.getProfileOrDefault()
+            wardrobeStore.initializeDevelopment { repository.developmentBaseline() }
             val hasParentPin = repository.hasParentPin()
             val session = repository.observeSession().first()
             if (!unlimited && repository.isSessionActive()) {
@@ -244,7 +264,7 @@ class LockViewModel(
      */
     fun submitAnswer(raw: String) {
         val task = uiState.task ?: return
-        if (answerInFlight || uiState.cooldownSeconds > 0 || uiState.unlocked) return
+        if (answerInFlight || uiState.cooldownSeconds > 0 || uiState.unlocked || uiState.wardrobe.pendingCelebrations.isNotEmpty()) return
         answerInFlight = true
         // Идентификатор именно попытки: движок может выдать тот же пример повторно.
         val rewardId = java.util.UUID.randomUUID().toString()
@@ -254,19 +274,26 @@ class LockViewModel(
                 val correctAnswer = task.matches(raw)
                 // Текст выбирается один раз: подпись и голос совпадают, реакция питомца зависит от answerCorrect.
                 val feedbackText = encouragement.next(correctAnswer)
+                val voiceStyle = answerVoiceSettings.style.first()
                 // Произносим ту же фразу, что показываем. Если голос недоступен, остаётся мелодия.
                 if (repository.getProfileOrDefault().soundsEnabled && answerVoiceActive) {
-                    if (!answerSpeech.speak(feedbackText)) answerSounds.play(correctAnswer)
+                    if (!answerSpeech.speak(feedbackText, voiceStyle)) answerSounds.play(correctAnswer)
                 } else {
                     answerSpeech.stop()
                 }
                 if (correctAnswer) {
                     if (uiState.unlimited) {
-                        repository.recordPracticeAttempt(task, correct = true, usedHint = uiState.hintUsed)
+                        repository.recordPracticeAttempt(task, correct = true, usedHint = uiState.hintUsed, userAnswer = raw)
                         // Один вызов на успешную попытку; сам кошелёк выдаёт звезду только на пятом ответе.
-                        wardrobeStore.reward(rewardId)
+                        wardrobeStore.reward(rewardId, task.category, uiState.hintUsed)
+                        val earnedWardrobe = wardrobeStore.state.first()
                         val correct = uiState.sessionCorrect + 1
-                        uiState = uiState.copy(sessionCorrect = correct, feedback = feedbackText, answerCorrect = true)
+                        uiState = uiState.copy(
+                            wardrobe = earnedWardrobe,
+                            sessionCorrect = correct,
+                            feedback = feedbackText,
+                            answerCorrect = true
+                        )
                         delay(1000)
                         if (uiState.unlocked) return@launch
                         uiState = uiState.copy(
@@ -280,11 +307,17 @@ class LockViewModel(
                             answerCorrect = null
                         )
                     } else {
-                        val solved = repository.onCorrectAnswer(task, uiState.hintUsed)
+                        val solved = repository.onCorrectAnswer(task, uiState.hintUsed, raw)
                         // Один вызов на успешную попытку; сам кошелёк выдаёт звезду только на пятом ответе.
-                        wardrobeStore.reward(rewardId)
+                        wardrobeStore.reward(rewardId, task.category, uiState.hintUsed)
+                        val earnedWardrobe = wardrobeStore.state.first()
                         val completed = solved >= uiState.tasksRequired
-                        uiState = uiState.copy(tasksSolved = solved, feedback = feedbackText, answerCorrect = true)
+                        uiState = uiState.copy(
+                            wardrobe = earnedWardrobe,
+                            tasksSolved = solved,
+                            feedback = feedbackText,
+                            answerCorrect = true
+                        )
                         delay(1000)
                         if (uiState.unlocked) return@launch
                         if (completed) {
@@ -305,11 +338,12 @@ class LockViewModel(
                         }
                     }
                 } else {
+                    wardrobeStore.recordIncorrect()
                     if (uiState.unlimited) {
-                        repository.recordPracticeAttempt(task, correct = false, usedHint = uiState.hintUsed)
+                        repository.recordPracticeAttempt(task, correct = false, usedHint = uiState.hintUsed, userAnswer = raw)
                         uiState = uiState.copy(sessionWrong = uiState.sessionWrong + 1, feedback = feedbackText, answerCorrect = false)
                     } else {
-                        repository.onWrongAnswer(task, uiState.hintUsed)
+                        repository.onWrongAnswer(task, uiState.hintUsed, raw)
                         uiState = uiState.copy(feedback = feedbackText, answerCorrect = false)
                     }
                     uiState = uiState.copy(cooldownSeconds = 1)

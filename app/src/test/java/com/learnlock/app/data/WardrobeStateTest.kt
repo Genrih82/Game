@@ -61,6 +61,16 @@ class WardrobeStateTest {
         }
     }
 
+    @Test fun freeWallpaperTestingKeepsBalanceProgressAndPermanentOwnership() {
+        for (balance in listOf(0, 100)) {
+            val state = WardrobeState(stars = balance, correctTowardsStar = 4,
+                ownedWallpapers = setOf("plain", "stitch"))
+            wallpaperOffers.forEach { offer ->
+                assertEquals(state, state.acquireWallpaper(offer, freeAccess = true))
+            }
+        }
+    }
+
     @Test fun insufficientStarsDoNotChangeBalanceOrOwnership() {
         val state = WardrobeState(stars = hat.price - 1)
         assertEquals(state, state.acquire(hat))

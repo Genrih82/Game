@@ -25,6 +25,7 @@ import kotlin.math.sin
 /** Баланс и заполнение следующей звезды снизу вверх, по 1/5 за верный ответ. */
 @Composable
 fun StarBalance(state: WardrobeState, modifier: Modifier = Modifier) {
+    if (com.learnlock.app.BuildConfig.WARDROBE_FREE_TESTING) return
     val progress = state.correctTowardsStar.coerceIn(0, CORRECT_ANSWERS_PER_STAR - 1)
     val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = .15f)
     Row(

@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ParentAuthEntity::class,
         TaskAttemptEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -155,6 +155,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Добавляет текст задания и ответы в историю попыток; существующая статистика сохраняется. */
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE task_attempt ADD COLUMN questionText TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE task_attempt ADD COLUMN userAnswer TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE task_attempt ADD COLUMN correctAnswer TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         private fun hasColumn(database: SupportSQLiteDatabase, table: String, name: String): Boolean =
             database.query("PRAGMA table_info(`$table`)").use { cursor ->
                 val index = cursor.getColumnIndexOrThrow("name")
@@ -176,6 +185,7 @@ abstract class AppDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_9_10)
                 .addMigrations(MIGRATION_10_11)
                 .addMigrations(MIGRATION_11_12)
+                .addMigrations(MIGRATION_12_13)
                 .build()
     }
 }

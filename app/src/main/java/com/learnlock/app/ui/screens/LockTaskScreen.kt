@@ -78,6 +78,16 @@ import com.learnlock.app.ui.components.LlBrandMark
 import com.learnlock.app.ui.components.LlChoiceTile
 import com.learnlock.app.ui.components.LlGhostButton
 import com.learnlock.app.ui.components.LlPanel
+import com.learnlock.app.data.PET_DEVELOPMENT_ENABLED
+import com.learnlock.app.data.PetTrick
+import com.learnlock.app.data.learnedPetTricks
+import com.learnlock.app.data.petStage
+import com.learnlock.app.data.achievementNotice
+import com.learnlock.app.data.AchievementDestination
+import com.learnlock.app.ui.components.AchievementCelebration
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import com.learnlock.app.ui.components.StarBalance
 import com.learnlock.app.ui.components.PlayfulAnimalPet
 import com.learnlock.app.ui.components.LlPinField
@@ -102,9 +112,18 @@ fun LockTaskScreen(
     onOpenSettings: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onOpenStats: () -> Unit = {},
+    onCelebrationShown: (String) -> Unit = {},
+    onCollectCelebration: (String) -> Unit = {},
     onOpenWardrobe: () -> Unit = {},
     onFinish: () -> Unit = {}
 ) {
+    var statisticsCenter by remember { mutableStateOf<Offset?>(null) }
+    var petCenter by remember { mutableStateOf<Offset?>(null) }
+    val notice = state.wardrobe.pendingCelebrations.firstOrNull()?.let(::achievementNotice)
+    val taskScroll = rememberScrollState()
+    LaunchedEffect(notice?.id, state.checkingAnswer) {
+        if (notice != null && !state.checkingAnswer) taskScroll.scrollTo(0)
+    }
     LaunchedEffect(state.unlocked, state.seriesCompleted) {
         if (state.unlocked && !state.seriesCompleted) {
             delay(1100)
@@ -112,7 +131,14 @@ fun LockTaskScreen(
         }
     }
 
-    val onPetTap = rememberPetInteraction(state.profile.soundsEnabled, state.profile.vibrationEnabled)
+    val petTricks = if (PET_DEVELOPMENT_ENABLED) {
+        learnedPetTricks(state.wardrobe.petExperience[state.wardrobe.selectedPet] ?: 0)
+    } else emptyList()
+    val petVoiceUnlocked = PetTrick.VOICE in petTricks
+    val onPetTap = rememberPetInteraction(
+        soundsEnabled = state.profile.soundsEnabled && petVoiceUnlocked,
+        vibrationEnabled = state.profile.vibrationEnabled && petVoiceUnlocked
+    )
     var parentPin by remember { mutableStateOf("") }
     // Новый переход выбирается только при смене вопроса, а не при вводе ответа.
     val animationStyle = remember(state.task?.id) { Random.nextInt(4) }
@@ -127,7 +153,8 @@ fun LockTaskScreen(
     val keyboardActionsVisible = keyboardVisible && !state.unlocked && !state.showParentPin && textInput
     val canCheck = !state.checkingAnswer && answer.isNotBlank() && state.cooldownSeconds == 0
     val petNickname = state.wardrobe.petNames[state.wardrobe.selectedPet]
-    val petHeight = (if (landscape) 120.dp else 150.dp) + if (petNickname != null) 22.dp else 0.dp
+    val petHeight = (if (landscape) 120.dp else 150.dp) + (if (petNickname != null) 22.dp else 0.dp) + (if (PET_DEVELOPMENT_ENABLED) 20.dp else 0.dp)
+    val petLevel = petStage(state.wardrobe.petExperience[state.wardrobe.selectedPet] ?: 0)
     val showPet = !state.unlocked || state.seriesCompleted
     val wardrobeAvailable = state.wardrobeReady && (state.unlimited || state.seriesCompleted)
 
@@ -152,7 +179,7 @@ fun LockTaskScreen(
                     else -> 0.dp
                 })
                 .padding(screenPadding)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(taskScroll),
             verticalArrangement = Arrangement.spacedBy(contentSpacing),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -168,6 +195,7 @@ fun LockTaskScreen(
                     // Статистика доступна прямо из задания и оформлена так же, как системные кнопки.
                     onClick = onOpenStats,
                     modifier = Modifier
+                        .onGloballyPositioned { statisticsCenter = it.boundsInRoot().center }
                         .size(26.dp)
                         .shadow(6.dp, CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(
@@ -429,14 +457,17 @@ fun LockTaskScreen(
             ) {
                 PlayfulAnimalPet(
                     Modifier.fillMaxWidth().weight(1f)
-                        .clickable(enabled = !keyboardVisible, role = Role.Button, onClickLabel = "Погладить питомца") {
+                        .onGloballyPositioned { petCenter = it.boundsInRoot().center }
+                        .clickable(enabled = !keyboardVisible && petVoiceUnlocked, role = Role.Button, onClickLabel = "Погладить питомца") {
                             onPetTap(state.wardrobe.selectedPet)
                         },
                     accessories = state.wardrobe.equipped.values.toSet(),
                     petId = state.wardrobe.selectedPet,
                     colorId = state.wardrobe.petColors[state.wardrobe.selectedPet] ?: "original",
                     celebrating = state.answerCorrect == true,
-                    wrongAnswer = state.answerCorrect == false
+                    wrongAnswer = state.answerCorrect == false,
+                    learnedTricks = petTricks,
+                    soundsEnabled = state.profile.soundsEnabled
                 )
                 if (petNickname != null) {
                     Text(
@@ -446,6 +477,13 @@ fun LockTaskScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
+                if (PET_DEVELOPMENT_ENABLED) Text(
+                    "Уровень ${petLevel.level} · ${petLevel.title}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(enabled = wardrobeAvailable && !keyboardVisible, role = Role.Button,
@@ -456,7 +494,8 @@ fun LockTaskScreen(
                 ) {
                     StarBalance(state.wardrobe)
                     Text(
-                        if (state.unlimited || state.seriesCompleted) "· Гардероб" else "· Гардероб после серии",
+                        (if (state.unlimited || state.seriesCompleted) "· Гардероб" else "· Гардероб после серии")
+                            .let { if (com.learnlock.app.BuildConfig.WARDROBE_FREE_TESTING) it.removePrefix("· ") else it },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -488,6 +527,16 @@ fun LockTaskScreen(
                         modifier = Modifier.weight(1f), elevated = false
                     )
                 }
+            }
+        }
+        if (notice != null && !state.checkingAnswer) {
+            androidx.compose.runtime.key(notice.id) {
+                AchievementCelebration(notice, {
+                    when (notice.destination) {
+                        AchievementDestination.STATISTICS -> statisticsCenter
+                        AchievementDestination.PET_DEVELOPMENT -> petCenter
+                    }
+                }, onCelebrationShown, onCollectCelebration)
             }
         }
         }

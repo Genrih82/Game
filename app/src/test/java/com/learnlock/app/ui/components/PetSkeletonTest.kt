@@ -1,5 +1,6 @@
 package com.learnlock.app.ui.components
 
+import com.learnlock.app.data.PetTrick
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,6 +9,20 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 class PetSkeletonTest {
+    @Test fun waveMovesThePawVisiblyBackAndForthForEveryPet() {
+        for ((pet, rig) in petSkeletons) {
+            val deformation = PetDeformation(rig)
+            val positions = (0..120).map { index ->
+                deformation.prepare(samplePetTrick(PetTrick.WAVE, index / 120f))
+                deformation.point(skinWeights(rig,rig.arms.paws.right))
+            }
+            val origin = positions.first()
+            val distance = positions.maxOf { hypot(it.x - origin.x, it.y - origin.y) }
+            val travel = positions.zipWithNext().sumOf { (a,b) -> hypot(b.x-a.x,b.y-a.y).toDouble() }
+            assertTrue("$pet wave must move the paw visibly: $distance", distance > .025f)
+            assertTrue("$pet wave must repeat: $travel", travel > .09)
+        }
+    }
     @Test fun everyPetHasAnatomyAndNeutralPosePreservesItsArtwork() {
         assertEquals(petArtFits.keys,petSkeletons.keys)
         for(rig in petSkeletons.values) {
@@ -88,6 +103,32 @@ class PetSkeletonTest {
             d.prepare(PetMotionFrame(head = wrongAnswerHeadAngle(.375f)))
             val eye = d.point(skinWeights(rig, rig.fit.leftEye))
             assertTrue("$pet head must move", hypot(eye.x - rig.fit.leftEye.x, eye.y - rig.fit.leftEye.y) > .005f)
+        }
+    }
+
+    @Test fun learnedTricksReturnToNeutralAndKeepEveryPetMeshIntact() {
+        val cols = 20
+        val rows = 24
+        for (trick in PetTrick.entries) {
+            assertEquals(PetMotionFrame(), samplePetTrick(trick, 0f))
+            assertEquals(PetMotionFrame(), samplePetTrick(trick, 1f))
+            for ((pet, rig) in petSkeletons) {
+                val weights = Array((cols + 1) * (rows + 1)) { i ->
+                    skinWeights(rig, Offset((i % (cols + 1)).toFloat() / cols, (i / (cols + 1)).toFloat() / rows))
+                }
+                val deformation = PetDeformation(rig)
+                for (frame in 0..30) {
+                    deformation.prepare(samplePetTrick(trick, frame / 30f))
+                    val points = weights.map { deformation.point(it) }
+                    fun area(a: Offset, b: Offset, c: Offset) = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+                    for (y in 0 until rows) for (x in 0 until cols) {
+                        val i = y * (cols + 1) + x
+                        assertTrue("$pet $trick frame $frame at $x/$y",
+                            area(points[i], points[i + 1], points[i + cols + 1]) > 0f &&
+                            area(points[i + 1], points[i + cols + 2], points[i + cols + 1]) > 0f)
+                    }
+                }
+            }
         }
     }
 

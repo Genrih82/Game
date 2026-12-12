@@ -142,6 +142,8 @@ class LockActivity : ComponentActivity() {
                     onOpenSettings = { openAppScreen(MainActivity.OPEN_SETTINGS) },
                     onOpenHelp = { openAppScreen(MainActivity.OPEN_HELP) },
                     onOpenStats = { openAppScreen(MainActivity.OPEN_STATS) },
+                    onCelebrationShown = vm::celebrationShown,
+                    onCollectCelebration = vm::collectCelebration,
                     onOpenWardrobe = { vm.openWardrobe() },
                     onFinish = { moveTaskToBack(true); finish() }
                 )

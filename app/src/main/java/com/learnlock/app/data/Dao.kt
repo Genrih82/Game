@@ -55,6 +55,10 @@ interface StatsDao {
     )
     fun observeSince(fromMillis: Long): Flow<List<TaskAttemptEntity>>
 
+    /** Времена ответов для календаря активности; попытки родительской разблокировки исключены. */
+    @Query("SELECT timestampMillis FROM task_attempt WHERE usedParentUnlock = 0 ORDER BY timestampMillis")
+    fun observeLearningTimestamps(): Flow<List<Long>>
+
     /** Общие накопленные итоги правильных и неправильных ответов. */
     @Query(
         """

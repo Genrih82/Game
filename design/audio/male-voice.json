@@ -1,0 +1,189 @@
+{
+  "voice": "ru_RU-dmitri-medium",
+  "engine": "Piper 2023.11.14-2",
+  "model_revision": "215cce7145905c144590e933129d5da6a2c0904a",
+  "model_sha256": "f073356ebc4bd0f80c5af58df2953a5988bd5bdab1eb38635ce960b071fbefcb",
+  "dataset_license": "CC0",
+  "entries": [
+    {
+      "text": "Верно!",
+      "resource": "voice_male_b4e9e7856d60",
+      "duration_seconds": 0.964,
+      "sha256": "b9afea69da3bb7c1047e575b829f724d4041978c54bc2c3459fd09b515720a26"
+    },
+    {
+      "text": "Отлично!",
+      "resource": "voice_male_c459a8469cdb",
+      "duration_seconds": 0.953,
+      "sha256": "79a7e89032f090615c99d9498ec3a206026dc9b8b2490c76975e01ef30b5e799"
+    },
+    {
+      "text": "Молодец!",
+      "resource": "voice_male_0fd2b75447cf",
+      "duration_seconds": 0.918,
+      "sha256": "fa4e6331b7ea97063e7a1772c78007aceb3350314a6bea580b2f269f6b98b956"
+    },
+    {
+      "text": "Великолепно!",
+      "resource": "voice_male_bdc15422c74c",
+      "duration_seconds": 1.08,
+      "sha256": "4de9cac9f55ce28a90a3e6e2620f44f275b74f389246870748c4c6a93010a457"
+    },
+    {
+      "text": "Так держать!",
+      "resource": "voice_male_806381e93422",
+      "duration_seconds": 0.848,
+      "sha256": "8e3a45cbec6442d5faf0f4a4065ad8ebed5747babea2c0e8dddee05b0a185475"
+    },
+    {
+      "text": "Супер!",
+      "resource": "voice_male_3742d5ed6565",
+      "duration_seconds": 0.709,
+      "sha256": "cc67171c8c81ed495c4aede0a78ff3c9df9ae81ab79f93bb5db371b0de0e49e5"
+    },
+    {
+      "text": "Замечательно!",
+      "resource": "voice_male_755013b4004b",
+      "duration_seconds": 0.988,
+      "sha256": "361235052fed7ce213152cc70617c032d8000daf7da00d20a2a34664affa6608"
+    },
+    {
+      "text": "Прекрасно!",
+      "resource": "voice_male_51ea92c3051f",
+      "duration_seconds": 0.988,
+      "sha256": "cd21b5f87653d2bc0d0325875783c1c60bec78b6e54491b83899b9f09bebca70"
+    },
+    {
+      "text": "Умница!",
+      "resource": "voice_male_93aa6526df0e",
+      "duration_seconds": 0.86,
+      "sha256": "33bd7262a71dfaf1ce66a894ac79abd4a46510b2db6881cf3a76a770f55f565f"
+    },
+    {
+      "text": "Получилось!",
+      "resource": "voice_male_e0931db60210",
+      "duration_seconds": 0.813,
+      "sha256": "5d786fe09aca65b8d2967cf5755d242dfed4943835b0f88d8a3ff646ee59a8fa"
+    },
+    {
+      "text": "Верно! Так держать!",
+      "resource": "voice_male_cf670b123525",
+      "duration_seconds": 1.813,
+      "sha256": "6155f3e388f41d8db9e7d89f871d563384ac627587fcce9d09a6b06869f15bac"
+    },
+    {
+      "text": "Отлично! Молодец!",
+      "resource": "voice_male_1fe926e448c0",
+      "duration_seconds": 1.952,
+      "sha256": "5f959ed5c1b0d9f715139f34871b56ca3445e5bae2a49305459f08cade798b29"
+    },
+    {
+      "text": "Супер! Всё верно!",
+      "resource": "voice_male_a7dbfb936f9e",
+      "duration_seconds": 1.731,
+      "sha256": "45e20df1120a56c47d4b679ddb9c56c4bdd19d686a42fbc2718066b377e3120f"
+    },
+    {
+      "text": "Молодец! Продолжай!",
+      "resource": "voice_male_350a4a7be09b",
+      "duration_seconds": 1.929,
+      "sha256": "6cf4456604eaee530f493a32e9dde9af9f56756f33278d9450d3df28156dc91a"
+    },
+    {
+      "text": "Замечательно! Так держать!",
+      "resource": "voice_male_28c37e7e8d1a",
+      "duration_seconds": 1.929,
+      "sha256": "844aa5242c0c38107757fd255ff3346614ed51f485ac41cb8446e7b081c8b2f6"
+    },
+    {
+      "text": "Ты отлично справляешься!",
+      "resource": "voice_male_b81012e04f0a",
+      "duration_seconds": 1.591,
+      "sha256": "ecae3e7047cb92f903f581e37db3ffdadd3193b6952744d70b2dc78737843859"
+    },
+    {
+      "text": "Неверно. Попробуй ещё раз!",
+      "resource": "voice_male_721c4fe72607",
+      "duration_seconds": 2.172,
+      "sha256": "17bc1ee382c906d56fc07e43fef265208b26f202c8e795feaeb186f88065a9ac"
+    },
+    {
+      "text": "Не расстраивайся — всё получится!",
+      "resource": "voice_male_ce620881b0ff",
+      "duration_seconds": 2.16,
+      "sha256": "a55a625f690240c02617a302160a82c3005633f9162cc36087865f34c776e68b"
+    },
+    {
+      "text": "Попробуй ещё раз. Ты сможешь!",
+      "resource": "voice_male_604f1f16de78",
+      "duration_seconds": 2.184,
+      "sha256": "dd949d19d486abc21262455f71a71f4c84dd98c826237b2648a83258634f3212"
+    },
+    {
+      "text": "Ошибаться можно. Попробуй ещё!",
+      "resource": "voice_male_f8e815120698",
+      "duration_seconds": 2.498,
+      "sha256": "7c2089b9a22c307c16a9c54101b85cb3662993ad8fb7e88c24279203b93584c6"
+    },
+    {
+      "text": "Не сдавайся — у тебя получится!",
+      "resource": "voice_male_6f8c634b114a",
+      "duration_seconds": 1.986,
+      "sha256": "5053c5915add08f5be80e08be46bb492cb79829020b654a511b6bcd084720202"
+    },
+    {
+      "text": "Ничего страшного! Попробуем ещё раз.",
+      "resource": "voice_male_5d7a9eb9eb69",
+      "duration_seconds": 2.648,
+      "sha256": "6837b4cfe83a1d425fa9d78b6b33808ebb0b9094e5728e2d9b467f40a09c8c6a"
+    },
+    {
+      "text": "Подумай ещё. Ты справишься!",
+      "resource": "voice_male_3825b1d1622c",
+      "duration_seconds": 2.161,
+      "sha256": "a9f3e27714e3dcd324e05d1b97e287eac1d2e5750c71bbfcdbb4977f31610c4c"
+    },
+    {
+      "text": "Попробуй ещё раз — я в тебя верю!",
+      "resource": "voice_male_365d99638211",
+      "duration_seconds": 2.265,
+      "sha256": "7457bb4834131924c6eaeb80fc3784be06a9bdfaeebea76de9412f4d7251d267"
+    },
+    {
+      "text": "Не расстраивайся! Продолжай пробовать.",
+      "resource": "voice_male_22929dcf6c5c",
+      "duration_seconds": 2.439,
+      "sha256": "cdcf8c94048dc38b4a04bf102abdb19f3d9d56a28209c8fec69af65f3ad98075"
+    },
+    {
+      "text": "Неверно. Не сдавайся!",
+      "resource": "voice_male_a2a39df3ad83",
+      "duration_seconds": 1.905,
+      "sha256": "fdcc488d66519b511f163403a8d1b7cee237370f28141ea4687c762570c4aa18"
+    },
+    {
+      "text": "У тебя всё получится. Попробуй ещё!",
+      "resource": "voice_male_a00ef9212633",
+      "duration_seconds": 2.765,
+      "sha256": "c4c658a084ce0603e26c5a5aa972a9a7884eb121861b8f4bd6661dc2d08e7b58"
+    },
+    {
+      "text": "Давай попробуем ещё раз!",
+      "resource": "voice_male_929fd9737ecf",
+      "duration_seconds": 1.8,
+      "sha256": "27bb8a8ff83534913e06153f4dec7dc30acdf361d7c63e40589b26f7a22b6106"
+    },
+    {
+      "text": "Немного терпения — и всё получится!",
+      "resource": "voice_male_5e7c2f6a07c8",
+      "duration_seconds": 2.427,
+      "sha256": "ecfba4e3509c161124e19fed53c5802e2e7a6be0c49c43fa75e8e82c96694280"
+    },
+    {
+      "text": "Молодец! Так держать! Не расстраивайся, у тебя всё получится!",
+      "resource": "voice_male_153dfa55e145",
+      "duration_seconds": 4.24,
+      "sha256": "94d1bb382c24bc965a75a53dfb7cd0fc0d25031283af8599caa17644b5656a50"
+    }
+  ]
+}

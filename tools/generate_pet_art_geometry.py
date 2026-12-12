@@ -25,6 +25,7 @@ for pet,v in m['pets'].items():
  lines.append(f'    "{pet}" to PetArtFit(R.drawable.pet_{pet}_art, Rect({numbers(v["body"])}), Offset({numbers(v["leftEye"])}), Offset({numbers(v["rightEye"])}), Offset({numbers(v["hat"])}), Offset({numbers(v["hairBow"])}), Color(0x{argb:08X}), Rect({numbers(v["neck"])}), {float(v["torsoWidth"]):.7f}f, Offset({numbers(v["shoulderCrests"][0])}) to Offset({numbers(v["shoulderCrests"][1])})),')
 lines+=[')\n','internal val outfitArtSheets = mapOf(']
 for sheet in ['body','hats','glasses','neck']:lines.append(f'    "{sheet}" to R.drawable.outfits_{sheet},')
+lines.append('    "neck_black" to R.drawable.outfits_neck,')
 lines+=[')\n','internal val outfitArtSprites = mapOf(']
 for item,v in m['items'].items():lines.append(f'    "{item}" to OutfitArt("{v["sheet"]}", Rect({numbers(v["source"])})),')
 lines+=[')\n', 'internal val garmentArtFits = mapOf(']

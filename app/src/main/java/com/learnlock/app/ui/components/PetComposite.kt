@@ -41,7 +41,7 @@ internal fun rememberPetComposite(
                     drawImage(base,dstSize=IntSize(1000,1000),filterQuality=FilterQuality.High)
                     clothing?.draw(this)
                     if (foreground != null) drawClothingForeground(base,foreground)
-                    for ((id,art) in outfits) if (art.sheet == "neck") {
+                    for ((id,art) in outfits) if (art.sheet.startsWith("neck")) {
                         drawAnimalOutfit(sheets.getValue(art.sheet),art,outfitDestination(id,fit,art))
                     }
                 }

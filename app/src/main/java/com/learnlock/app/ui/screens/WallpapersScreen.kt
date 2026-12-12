@@ -45,7 +45,8 @@ fun WallpapersScreen(
     var previewId by remember(selectedId) { mutableStateOf(selectedId) }
     var attempted by remember(previewId) { mutableStateOf(false) }
     val offer = wallpaperOffers.find { it.id == previewId } ?: wallpaperOffers.first()
-    val owned = offer.id in wardrobe.ownedWallpapers || offer.price == 0
+    val freeAccess = com.learnlock.app.BuildConfig.WARDROBE_FREE_TESTING
+    val owned = freeAccess || offer.id in wardrobe.ownedWallpapers || offer.price == 0
     BackHandler(onBack = onBack)
     LlBackground(backgroundColor = backgroundColor, wallpaperId = offer.id) {
         Column(
@@ -56,12 +57,12 @@ fun WallpapersScreen(
             Text("Фоны", modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
             StarBalance(wardrobe)
-            Text("5 верных ответов = 1 звезда", style = MaterialTheme.typography.bodySmall)
+            if (!freeAccess) Text("5 верных ответов = 1 звезда", style = MaterialTheme.typography.bodySmall)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 LlPanel {
                     WallpaperPicker(
                         selectedId = offer.id,
-                        ownedIds = wardrobe.ownedWallpapers,
+                        ownedIds = if (freeAccess) wallpaperOffers.map { it.id }.toSet() else wardrobe.ownedWallpapers,
                         enabled = ready && !busy,
                         onPreview = { previewId = it }
                     )

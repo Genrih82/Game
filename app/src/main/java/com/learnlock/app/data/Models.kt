@@ -77,6 +77,12 @@ data class TaskAttemptEntity(
     val usedParentUnlock: Boolean,
     val difficultyLevel: Int,
     val skillTag: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "")
+    val questionText: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "")
+    val userAnswer: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "")
+    val correctAnswer: String = "",
     /** Свободная практика с ярлыка: видна в статистике, но не входит в адаптацию. */
     @androidx.room.ColumnInfo(defaultValue = "0")
     val practice: Boolean = false

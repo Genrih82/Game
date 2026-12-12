@@ -28,6 +28,7 @@ internal val outfitArtSheets = mapOf(
     "hats" to R.drawable.outfits_hats,
     "glasses" to R.drawable.outfits_glasses,
     "neck" to R.drawable.outfits_neck,
+    "neck_black" to R.drawable.outfits_neck,
 )
 
 internal val outfitArtSprites = mapOf(
@@ -52,6 +53,7 @@ internal val outfitArtSprites = mapOf(
     "heart_glasses" to OutfitArt("glasses", Rect(0.0227865f, 0.6416016f, 0.3098958f, 0.8496094f)),
     "goggles" to OutfitArt("glasses", Rect(0.3470052f, 0.6210938f, 0.6529948f, 0.8574219f)),
     "bow" to OutfitArt("neck", Rect(0.0299479f, 0.1259766f, 0.3040365f, 0.3798828f)),
+    "black_bow" to OutfitArt("neck_black", Rect(0.0299479f, 0.1259766f, 0.3040365f, 0.3798828f)),
     "star_pendant" to OutfitArt("neck", Rect(0.3841146f, 0.0595703f, 0.6152344f, 0.4208984f)),
     "scarf" to OutfitArt("neck", Rect(0.7031250f, 0.0439453f, 0.9609375f, 0.4648438f)),
     "tie" to OutfitArt("neck", Rect(0.0787760f, 0.5341797f, 0.2539062f, 0.9716797f)),

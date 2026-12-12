@@ -9,6 +9,8 @@ import com.learnlock.taskengine.Task
 import com.learnlock.taskengine.TaskCategory
 import com.learnlock.taskengine.TaskEngine
 import com.learnlock.taskengine.TaskRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -27,7 +29,16 @@ class LearnLockRepository(
     fun observeProfile(): Flow<ChildProfileEntity?> = profileDao.observeProfile()
     fun observeSession(): Flow<SessionState> = sessionStore.state
 
+    /** Однократный перенос исторических достижений, без выдачи дополнительных звёзд. */
+    suspend fun developmentBaseline(): DevelopmentBaseline {
+        val attempts = statsDao.observeSince(0L).first()
+        return withContext(Dispatchers.Default) { DevelopmentBaseline.fromAttempts(attempts) }
+    }
+
     fun observeAttemptTotals(): Flow<AttemptTotals> = statsDao.observeTotals()
+
+    /** Вся история ответов нужна для календаря занятий; наружу передаются только метки времени. */
+    fun observeLearningTimestamps(): Flow<List<Long>> = statsDao.observeLearningTimestamps()
 
     /** Попытки за последние [days] дней (экран статистики). */
     fun observeStats(days: Int): Flow<List<TaskAttemptEntity>> {
@@ -218,11 +229,11 @@ class LearnLockRepository(
      * Верный ответ увеличивает [SessionState.tasksSolved] на 1.
      * Следующий запуск пишет вызывающий код, когда счётчик достигает tasksToUnlock.
      */
-    suspend fun onCorrectAnswer(task: Task, usedHint: Boolean): Int {
+    suspend fun onCorrectAnswer(task: Task, usedHint: Boolean, userAnswer: String = ""): Int {
         val solved = sessionStore.state.first().tasksSolved + 1
         sessionStore.setTasksSolved(solved)
         sessionStore.setConsecutiveWrong(0)
-        insertAttempt(task, correct = true, usedHint = usedHint, usedParentUnlock = false, practice = false)
+        insertAttempt(task, correct = true, usedHint = usedHint, usedParentUnlock = false, practice = false, userAnswer = userAnswer)
         refreshAccuracy()
         return solved
     }
@@ -232,16 +243,16 @@ class LearnLockRepository(
      * Пишет статистику с пометкой practice (адаптер её не учитывает)
      * и не меняет [SessionState.tasksSolved] и срок блокировки.
      */
-    suspend fun recordPracticeAttempt(task: Task, correct: Boolean, usedHint: Boolean) {
-        insertAttempt(task, correct = correct, usedHint = usedHint, usedParentUnlock = false, practice = true)
+    suspend fun recordPracticeAttempt(task: Task, correct: Boolean, usedHint: Boolean, userAnswer: String = "") {
+        insertAttempt(task, correct = correct, usedHint = usedHint, usedParentUnlock = false, practice = true, userAnswer = userAnswer)
         refreshAccuracy()
     }
 
     /** Неверный ответ: увеличивает счётчик ошибок, сессию не открывает. */
-    suspend fun onWrongAnswer(task: Task, usedHint: Boolean) {
+    suspend fun onWrongAnswer(task: Task, usedHint: Boolean, userAnswer: String = "") {
         val session = sessionStore.state.first()
         sessionStore.setConsecutiveWrong(session.consecutiveWrong + 1)
-        insertAttempt(task, correct = false, usedHint = usedHint, usedParentUnlock = false, practice = false)
+        insertAttempt(task, correct = false, usedHint = usedHint, usedParentUnlock = false, practice = false, userAnswer = userAnswer)
         refreshAccuracy()
     }
 
@@ -279,7 +290,8 @@ class LearnLockRepository(
         correct: Boolean,
         usedHint: Boolean,
         usedParentUnlock: Boolean,
-        practice: Boolean
+        practice: Boolean,
+        userAnswer: String
     ) {
         statsDao.insert(
             TaskAttemptEntity(
@@ -290,7 +302,10 @@ class LearnLockRepository(
                 usedParentUnlock = usedParentUnlock,
                 difficultyLevel = task.difficultyLevel,
                 skillTag = task.skillTag.name,
-                practice = practice
+                practice = practice,
+                questionText = task.prompt,
+                userAnswer = userAnswer.trim(),
+                correctAnswer = task.acceptedAnswers.firstOrNull().orEmpty()
             )
         )
     }

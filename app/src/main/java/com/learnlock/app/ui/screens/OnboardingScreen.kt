@@ -75,59 +75,67 @@ fun OnboardingScreen(
             if (!complete) {
                 KittenGreeting(onPetTap = { onPetTap("cat") }, onFinished = { introComplete = true })
             } else {
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(20.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        "Добро пожаловать",
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.displayMedium,
-                        color = LlColors.MintDeep,
-                        textAlign = TextAlign.Center
-                    )
-                    AnimalPet(Modifier.fillMaxWidth().height(150.dp)
-                        .clickable(role = Role.Button, onClickLabel = "Погладить котёнка") { onPetTap("cat") })
-                    LlPanel {
+                    val compact = maxHeight < 460.dp
+                    val kittenHeight = (maxHeight * 0.22f).coerceAtMost(150.dp)
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)
+                    ) {
                         Text(
-                            "Данное приложение предназначено для детей от 5 до 18 лет. Ежедневные занятия помогают тренировать счёт, грамотность и логическое мышление.\n\n" +
-                                "Если ребёнок проводит много времени за телефоном, включите режим блокировки и настройте интервал автоматического запуска заданий. Чтобы вернуться к другим приложениям, ребёнку нужно правильно выполнить заданное вами количество упражнений. Телефонная книга и СМС остаются доступны.\n\n" +
-                                "Подбирайте упражнения и сложность с учётом возраста ребёнка, а статистика поможет следить за результатами по каждому предмету. Забавные питомцы, награды и слова поддержки делают занятия интереснее.\n\n" +
-                                "Начните с коротких занятий и поддерживайте ребёнка на пути к новым знаниям. Можно заниматься и по собственному желанию — без включения блокировки.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
+                            "Добро пожаловать",
                             modifier = Modifier.fillMaxWidth(),
-                            softWrap = true
+                            style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displayMedium,
+                            color = LlColors.MintDeep,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(12.dp))
-                        if (hasParentPin) {
-                            Text(
-                                "Родительский PIN уже установлен. Введите его на следующем экране.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        } else {
-                            LlPinField(
-                                value = pin,
-                                onValueChange = { pin = it },
-                                label = "PIN родителя (необязательно)",
-                                labelStyle = MaterialTheme.typography.labelSmall
-                            )
-                            if (!pinValid) {
+                        // Котёнок закреплён над текстом; его высота учитывает поворот и клавиатуру.
+                        AnimalPet(Modifier.fillMaxWidth().height(kittenHeight)
+                            .clickable(role = Role.Button, onClickLabel = "Погладить котёнка") { onPetTap("cat") })
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            LlPanel {
                                 Text(
-                                    "PIN должен содержать от 4 до 12 цифр или быть пустым.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = LlColors.Coral
+                                    "Данное приложение предназначено для детей от 5 до 18 лет. Ежедневные занятия помогают тренировать счёт, грамотность и логическое мышление.\n\n" +
+                                        "Если ребёнок проводит много времени за телефоном, включите режим блокировки и настройте интервал автоматического запуска заданий. Чтобы вернуться к другим приложениям, ребёнку нужно правильно выполнить заданное вами количество упражнений. Телефонная книга и СМС остаются доступны.\n\n" +
+                                        "Подбирайте упражнения и сложность с учётом возраста ребёнка, а статистика поможет следить за результатами по каждому предмету. Забавные питомцы, награды и слова поддержки делают занятия интереснее.\n\n" +
+                                        "Начните с коротких занятий и поддерживайте ребёнка на пути к новым знаниям. Можно заниматься и по собственному желанию — без включения блокировки.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    softWrap = true
                                 )
+                                Spacer(Modifier.height(12.dp))
+                                if (hasParentPin) {
+                                    Text(
+                                        "Родительский PIN уже установлен. Введите его на следующем экране.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                } else {
+                                    LlPinField(
+                                        value = pin,
+                                        onValueChange = { pin = it },
+                                        label = "PIN родителя (необязательно)",
+                                        labelStyle = MaterialTheme.typography.labelSmall
+                                    )
+                                    if (!pinValid) {
+                                        Text(
+                                            "PIN должен содержать от 4 до 12 цифр или быть пустым.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LlColors.Coral
+                                        )
+                                    }
+                                }
                             }
                         }
+                        LlPrimaryButton("Далее", onClick = { onContinueToSettings(pin) }, enabled = pinValid)
                     }
-                    LlPrimaryButton("Далее", onClick = { onContinueToSettings(pin) }, enabled = pinValid)
                 }
             }
         }

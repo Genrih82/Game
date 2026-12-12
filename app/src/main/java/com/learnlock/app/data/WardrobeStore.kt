@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import com.learnlock.taskengine.TaskCategory
 
 private val Context.wardrobeDataStore by preferencesDataStore("kitten_wardrobe")
 
@@ -53,7 +55,8 @@ val kittenAccessories = listOf(
     KittenAccessory("crown", "Корона", 15, AccessorySlot.HAT),
     KittenAccessory("round_glasses", "Круглые очки", 5, AccessorySlot.GLASSES),
     KittenAccessory("star_glasses", "Звёздные очки", 12, AccessorySlot.GLASSES),
-    KittenAccessory("bow", "Бантик", 5, AccessorySlot.NECK),
+    KittenAccessory("bow", "Розовый бантик", 5, AccessorySlot.NECK, OutfitStyle.GIRL),
+    KittenAccessory("black_bow", "Чёрная бабочка", 5, AccessorySlot.NECK, OutfitStyle.BOY),
     KittenAccessory("star_pendant", "Кулон-звезда", 10, AccessorySlot.NECK),
     KittenAccessory("cap", "Кепка", 8, AccessorySlot.HAT, OutfitStyle.BOY),
     KittenAccessory("beanie", "Шапка с помпоном", 10, AccessorySlot.HAT),
@@ -86,7 +89,16 @@ data class WardrobeState(
     val ownedPets: Set<String> = setOf("cat"),
     val selectedPet: String = "cat",
     val petColors: Map<String, String> = emptyMap(),
-    val petNames: Map<String, String> = emptyMap()
+    val petNames: Map<String, String> = emptyMap(),
+    val petExperience: Map<String, Int> = emptyMap(),
+    val totalCorrect: Int = 0,
+    val correctWithoutHints: Int = 0,
+    val correctBySubject: Map<TaskCategory, Int> = emptyMap(),
+    val currentCorrectStreak: Int = 0,
+    val bestCorrectStreak: Int = 0,
+    val unlockedAchievements: Set<String> = emptySet(),
+    val developmentInitialized: Boolean = false,
+    val pendingCelebrations: List<String> = emptyList()
 ) {
     /** Покупка и надевание происходят вместе; повторная покупка не списывает звёзды. */
     fun acquire(item: KittenAccessory, freeAccess: Boolean = false): WardrobeState {
@@ -96,7 +108,7 @@ data class WardrobeState(
             stars = stars - if (item.id in owned) 0 else item.price,
             owned = owned + item.id,
             equipped = equipped + (item.slot to item.id)
-        )
+        ).withAchievements().queueNewAchievements(this)
     }
 
     /** Питомец покупается один раз. Вся ранее купленная одежда остаётся доступной. */
@@ -107,7 +119,7 @@ data class WardrobeState(
             stars = stars - if (pet.id in ownedPets) 0 else pet.price,
             ownedPets = ownedPets + pet.id,
             selectedPet = pet.id
-        )
+        ).withAchievements().queueNewAchievements(this)
     }
 
     /** Меняется только цвет купленного питомца; звёзды и одежда не затрагиваются. */
@@ -128,14 +140,33 @@ data class WardrobeState(
     }
 
     /** Фон покупается один раз; покупка не меняет прогресс следующей звезды. */
-    fun acquireWallpaper(offer: WallpaperOffer): WardrobeState {
+    fun acquireWallpaper(offer: WallpaperOffer, freeAccess: Boolean = false): WardrobeState {
+        // Тестовая примерка не списывает баланс и не выдаёт постоянное владение.
+        if (freeAccess) return this
         if (offer.id in ownedWallpapers) return this
         if (stars < offer.price) return this
-        return copy(stars = stars - offer.price, ownedWallpapers = ownedWallpapers + offer.id)
+        return copy(stars = stars - offer.price, ownedWallpapers = ownedWallpapers + offer.id).withAchievements().queueNewAchievements(this)
     }
 
+    fun recordIncorrect(): WardrobeState = copy(currentCorrectStreak = 0)
+
+    fun acknowledgeCelebration(id: String): WardrobeState =
+        if (pendingCelebrations.firstOrNull() == id) copy(pendingCelebrations = pendingCelebrations.drop(1)) else this
+
+    fun initializeDevelopment(baseline: DevelopmentBaseline): WardrobeState =
+        if (developmentInitialized) this else copy(
+            developmentInitialized = true,
+            totalCorrect = maxOf(totalCorrect, baseline.totalCorrect),
+            correctWithoutHints = maxOf(correctWithoutHints, baseline.withoutHints),
+            correctBySubject = TaskCategory.entries.associateWith {
+                maxOf(correctBySubject[it] ?: 0, baseline.correctBySubject[it] ?: 0)
+            },
+            currentCorrectStreak = baseline.currentStreak,
+            bestCorrectStreak = maxOf(bestCorrectStreak, baseline.bestStreak)
+        ).withAchievements()
+
     /** Пять верных ответов суммарно, а не подряд: ошибки этот счётчик не затрагивают. */
-    fun reward(taskId: String): WardrobeState {
+    fun reward(taskId: String, category: TaskCategory? = null, usedHint: Boolean = false): WardrobeState {
         if (taskId.isBlank() || taskId == lastRewardedTask) return this
         // Остаток переносится между занятиями; повторная доставка последнего UUID ничего не начисляет.
         val progress = correctTowardsStar.coerceIn(0, CORRECT_ANSWERS_PER_STAR - 1) + 1
@@ -143,8 +174,15 @@ data class WardrobeState(
         return copy(
             stars = (stars.toLong() + gained).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             correctTowardsStar = progress % CORRECT_ANSWERS_PER_STAR,
-            lastRewardedTask = taskId
-        )
+            lastRewardedTask = taskId,
+            petExperience = petExperience + (selectedPet to (petExperience[selectedPet] ?: 0).incrementSafely()),
+            totalCorrect = totalCorrect.incrementSafely(),
+            correctWithoutHints = if (usedHint) correctWithoutHints else correctWithoutHints.incrementSafely(),
+            correctBySubject = if (category == null) correctBySubject else correctBySubject +
+                (category to (correctBySubject[category] ?: 0).incrementSafely()),
+            currentCorrectStreak = currentCorrectStreak.incrementSafely(),
+            bestCorrectStreak = maxOf(bestCorrectStreak, currentCorrectStreak.incrementSafely())
+        ).withAchievements().queueNewAchievements(this)
     }
 
 }
@@ -162,6 +200,15 @@ class WardrobeStore(context: Context) {
     private val petsKey = stringSetPreferencesKey("owned_pets")
     private val selectedPetKey = stringPreferencesKey("selected_pet")
     private val rewardKey = stringPreferencesKey("last_rewarded_task")
+    private val developmentKey = booleanPreferencesKey("development_initialized")
+    private val totalCorrectKey = intPreferencesKey("development_total_correct")
+    private val independentKey = intPreferencesKey("development_without_hints")
+    private val streakKey = intPreferencesKey("development_current_streak")
+    private val bestStreakKey = intPreferencesKey("development_best_streak")
+    private val achievementsKey = stringSetPreferencesKey("unlocked_achievements")
+    private val celebrationsKey = stringPreferencesKey("pending_celebrations")
+    private fun xpKey(petId: String) = intPreferencesKey("pet_xp_$petId")
+    private fun subjectKey(category: TaskCategory) = intPreferencesKey("subject_correct_${category.name}")
     private fun nameKey(petId: String) = stringPreferencesKey("pet_name_$petId")
     private fun colorKey(petId: String) = stringPreferencesKey("pet_color_$petId")
     private fun slotKey(slot: AccessorySlot) = stringPreferencesKey("equipped_${slot.name}")
@@ -184,17 +231,26 @@ class WardrobeStore(context: Context) {
             prefs[nameKey(pet.id)]?.let { PetNames.clean(it).trim() }
                 ?.takeIf { it.isNotEmpty() && PetNames.valid(it) }?.let { pet.id to it }
         }.toMap(),
+        petExperience = slimePets.associate { it.id to (prefs[xpKey(it.id)] ?: 0).coerceAtLeast(0) },
+        totalCorrect = (prefs[totalCorrectKey] ?: 0).coerceAtLeast(0),
+        correctWithoutHints = (prefs[independentKey] ?: 0).coerceAtLeast(0),
+        currentCorrectStreak = (prefs[streakKey] ?: 0).coerceAtLeast(0),
+        bestCorrectStreak = (prefs[bestStreakKey] ?: 0).coerceAtLeast(0),
+        correctBySubject = TaskCategory.entries.associateWith { (prefs[subjectKey(it)] ?: 0).coerceAtLeast(0) },
+        unlockedAchievements = prefs[achievementsKey].orEmpty(),
+        pendingCelebrations = visibleCelebrations(prefs[celebrationsKey].orEmpty().split('|')),
+        developmentInitialized = prefs[developmentKey] ?: false,
         selectedPet = prefs[selectedPetKey]?.takeIf { id ->
             (freeAccess || id == "cat" || id in prefs[petsKey].orEmpty()) && slimePets.any { it.id == id }
         } ?: "cat"
-    )
+    ).withAchievements()
 
     val state = store.data.map { read(it) }
 
     private suspend fun update(transform: (WardrobeState) -> WardrobeState) {
         store.edit { prefs ->
             // Покупки и награды читают один актуальный снимок, поэтому параллельные операции не теряют баланс.
-            val next = transform(read(prefs))
+            val next = transform(read(prefs)).withAchievements()
             prefs[starsKey] = next.stars
             // Старый баланс остаётся прежним: отсутствующий новый счётчик начинается с нуля.
             prefs[progressKey] = next.correctTowardsStar
@@ -203,7 +259,16 @@ class WardrobeStore(context: Context) {
             prefs[rewardKey] = next.lastRewardedTask
             prefs[petsKey] = next.ownedPets
             prefs[selectedPetKey] = next.selectedPet
+            prefs[developmentKey] = next.developmentInitialized
+            prefs[totalCorrectKey] = next.totalCorrect
+            prefs[independentKey] = next.correctWithoutHints
+            prefs[streakKey] = next.currentCorrectStreak
+            prefs[bestStreakKey] = next.bestCorrectStreak
+            prefs[achievementsKey] = next.unlockedAchievements
+            prefs[celebrationsKey] = next.pendingCelebrations.joinToString("|")
+            TaskCategory.entries.forEach { prefs[subjectKey(it)] = next.correctBySubject[it] ?: 0 }
             slimePets.forEach { pet ->
+                prefs[xpKey(pet.id)] = next.petExperience[pet.id] ?: 0
                 val name = next.petNames[pet.id]
                 if (name == null) prefs.remove(nameKey(pet.id)) else prefs[nameKey(pet.id)] = name
                 val color = next.petColors[pet.id]
@@ -230,12 +295,23 @@ class WardrobeStore(context: Context) {
         val offer = wallpaperOffers.find { it.id == id } ?: return false
         var acquired = false
         update { current ->
-            current.acquireWallpaper(offer).also { acquired = id in it.ownedWallpapers }
+            current.acquireWallpaper(offer, freeAccess).also { acquired = freeAccess || id in it.ownedWallpapers }
         }
         return acquired
     }
 
-    suspend fun reward(taskId: String) = update { it.reward(taskId) }
+    suspend fun initializeDevelopment(baseline: suspend () -> DevelopmentBaseline) {
+        if (state.first().developmentInitialized) return
+        val history = baseline()
+        update { it.initializeDevelopment(history) }
+    }
+
+    suspend fun reward(taskId: String, category: TaskCategory? = null, usedHint: Boolean = false) =
+        update { it.reward(taskId, category, usedHint) }
+
+    suspend fun recordIncorrect() = update { it.recordIncorrect() }
+
+    suspend fun acknowledgeCelebration(id: String) = update { it.acknowledgeCelebration(id) }
 
     suspend fun acquire(id: String) {
         val item = kittenAccessories.find { it.id == id } ?: return

@@ -59,6 +59,7 @@ import com.learnlock.app.BuildConfig
 import com.learnlock.app.data.OutfitStyle
 import com.learnlock.app.data.slimePets
 import com.learnlock.app.data.AccessorySlot
+import com.learnlock.app.data.PET_DEVELOPMENT_ENABLED
 import com.learnlock.app.data.WardrobeState
 import com.learnlock.app.data.kittenAccessories
 import com.learnlock.app.ui.components.LlBackground
@@ -91,6 +92,7 @@ fun WardrobeScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var showPets by remember { mutableStateOf(true) }
+    var showDevelopment by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(AccessorySlot.BODY) }
     var style by remember { mutableStateOf<OutfitStyle?>(null) }
     var previewId by remember { mutableStateOf<String?>(null) }
@@ -105,6 +107,12 @@ fun WardrobeScreen(
     // Не предупреждаем заранее; при смене товара или вкладки попытка сбрасывается.
     var purchaseAttempted by remember(showPets, pet.id, selectedItem?.id, category, style) { mutableStateOf(false) }
 
+
+    // Вложенные окна не закрывают гардероб и не теряют состояние примерки/прокрутки.
+    if (PET_DEVELOPMENT_ENABLED && showDevelopment) {
+        PetDevelopmentScreen(wardrobe, backgroundColor, ready && !busy, error, soundsEnabled) { showDevelopment = false }
+        return
+    }
 
     LlBackground(backgroundColor = backgroundColor) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -204,7 +212,7 @@ fun WardrobeScreen(
                                     LlPanel(
                                         Modifier.weight(1f)
                                             .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(24.dp))
-                                            .selectable(selected, enabled = !busy, role = Role.RadioButton, onClick = { previewPetId = animal.id; onPetTap(animal.id) })
+                                            .selectable(selected, enabled = !busy, role = Role.RadioButton, onClick = { previewPetId = animal.id })
                                     ) {
                                         AnimalPet(Modifier.fillMaxWidth().height(90.dp), petId = animal.id, colorId = wardrobe.petColors[animal.id] ?: "original")
                                         WardrobeTileTitle(wardrobe.petName(animal.id))
@@ -305,7 +313,6 @@ fun WardrobeScreen(
                                     }
                                 }
                             }
-                            Text("За каждый верный ответ — 1 ⭐", style = MaterialTheme.typography.bodySmall)
                             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     }
@@ -318,6 +325,9 @@ fun WardrobeScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Питомцы и гардероб", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     StarBalance(wardrobe)
+                }
+                if (PET_DEVELOPMENT_ENABLED) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LlGhostButton("Развитие", { showDevelopment = true }, Modifier.weight(1f), enabled = ready)
                 }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf("Питомцы", "Гардероб").forEachIndexed { index, label ->

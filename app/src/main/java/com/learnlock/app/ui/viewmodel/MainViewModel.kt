@@ -32,6 +32,7 @@ data class MainUiState(
     val session: SessionState = SessionState(),
     val hasParentPin: Boolean = false,
     val attempts: List<TaskAttemptEntity> = emptyList(),
+    val learningTimestamps: List<Long> = emptyList(),
     val attemptTotals: AttemptTotals = AttemptTotals(),
     val bootstrapped: Boolean = false,
     /** true после чтения строки профиля из Room, до этого сохранять профиль нельзя. */
@@ -65,6 +66,7 @@ class MainViewModel(
             val profile = repository.getProfileOrDefault()
             // Один раз сохраняем право на уже выбранный фон при переходе с бесплатного тестового каталога.
             wardrobeStore.initializeWallpaperPurchases(profile.wallpaperId)
+            wardrobeStore.initializeDevelopment { repository.developmentBaseline() }
             val welcomeCompleted = withContext(Dispatchers.IO) { welcomeStore.isCompleted() }
             uiState = uiState.copy(
                 welcomeCompleted = welcomeCompleted,
@@ -92,6 +94,11 @@ class MainViewModel(
             launch {
                 repository.observeStats(7).collectLatest { attempts ->
                     uiState = uiState.copy(attempts = attempts)
+                }
+            }
+            launch {
+                repository.observeLearningTimestamps().collectLatest { timestamps ->
+                    uiState = uiState.copy(learningTimestamps = timestamps)
                 }
             }
             launch {
@@ -178,7 +185,10 @@ class MainViewModel(
         viewModelScope.launch {
             // Право на фон проверяется по сохранённым покупкам, а не по состоянию кнопки.
             val wallet = wardrobeStore.state.first()
-            val allowedId = profile.wallpaperId.takeIf { it in wallet.ownedWallpapers } ?: "plain"
+            val allowedId = profile.wallpaperId.takeIf { id ->
+                wallpaperOffers.any { it.id == id } &&
+                    (com.learnlock.app.BuildConfig.WARDROBE_FREE_TESTING || id in wallet.ownedWallpapers)
+            } ?: "plain"
             val stored = repository.saveProfile(profile.copy(wallpaperId = allowedId))
             if (!stored.lockEnabled) {
                 LockController.cancelScheduledLaunch(getApplication())

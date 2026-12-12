@@ -288,7 +288,9 @@ private fun LearnLockNav(
             BackHandler(onBack = returnToTask)
             StatsScreen(
                 attempts = vm.uiState.attempts,
+                learningTimestamps = vm.uiState.learningTimestamps,
                 totals = vm.uiState.attemptTotals,
+                wardrobe = vm.uiState.wardrobe,
                 backgroundColor = vm.uiState.profile.backgroundColor,
                 onBack = returnToTask
             )

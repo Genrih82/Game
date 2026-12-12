@@ -23,6 +23,12 @@ internal data class GreetingPose(
     val tilt: Float, val armDegrees: Float, val greetingVisible: Boolean
 )
 
+/** Общий ритм трёх взмахов у приветствия и всех питомцев. */
+internal fun greetingWaveOscillation(progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    return 10f * sin(p * 6 * PI).toFloat() * sin(p * PI).toFloat()
+}
+
 /** Сначала прыжок и приземление, затем подъём лапки и приветствие. */
 internal fun greetingPose(progress: Float): GreetingPose {
     val p = progress.coerceIn(0f, 1f)
@@ -38,7 +44,6 @@ internal fun greetingPose(progress: Float): GreetingPose {
     val airScale = if (p < GreetingTiming.apex) .94f + .02f * flight else .96f + .04f * fall
     val raised = FastOutSlowInEasing.transform(((p - GreetingTiming.hello) / .13f).coerceIn(0f, 1f))
     val waveTime = ((p - .57f) / .43f).coerceIn(0f, 1f)
-    val wave = sin(waveTime * 6 * PI).toFloat() * sin(waveTime * PI).toFloat()
     return GreetingPose(entrance,offset,airScale + squash * .065f,airScale - squash * .08f,
-        -7f * (1f - flight),152f - 92f * raised + 10f * wave,p >= GreetingTiming.hello)
+        -7f * (1f - flight),152f - 92f * raised + greetingWaveOscillation(waveTime),p >= GreetingTiming.hello)
 }

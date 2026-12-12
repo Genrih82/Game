@@ -309,6 +309,7 @@ fun SettingsScreen(
                 CategoryToggle("Звуки и голос", draft.soundsEnabled) {
                     draft = draft.copy(soundsEnabled = it)
                 }
+                com.learnlock.app.ui.sound.VoiceSettingsControls(draft.soundsEnabled)
                 CategoryToggle("Вибрация", draft.vibrationEnabled) {
                     draft = draft.copy(vibrationEnabled = it)
                     if (it) previewVibration()
